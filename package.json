@@ -1,0 +1,14 @@
+{
+  "name": "smoothie-workspace",
+  "private": true,
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "check": "biome check . && pnpm --filter web typecheck && pnpm --filter web test",
+    "fix": "biome check --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11"
+  }
+}
