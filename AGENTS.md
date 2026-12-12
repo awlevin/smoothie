@@ -16,4 +16,5 @@
 
 ## Checks
 
-- Run `pnpm check` (Biome, TypeScript, Vitest) before you commit.
+- Run `pnpm check` before you commit. It runs Biome, TypeScript and Vitest for `web/`,
+  and Ruff, Pyright and Pytest for `engine/`.

@@ -4,10 +4,10 @@ Status: proposal. Only `web/` exists today, as a clickable mock on fake data.
 
 ## Goal
 
-A model that writes like a human, not like an AI. Your own writing is a
-supplement on top of a base of varied human writing: it makes the voice more
-yours, and writing from many places (texts, email, posts, notes, site copy)
-gives it a rounder picture of your prose than any one of them alone. Which
+Natural writing that doesn't read like AI. The goal stays flexible. An early
+test: can you tell the model's writing from your own? A base of varied human
+writing gives a natural voice; your own writing, from as many places as
+possible (texts, email, posts, notes, site copy), makes it more yours. Which
 mixes work best is an open question: see [experiments.md](experiments.md).
 
 ## Shape of the product
