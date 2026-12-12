@@ -20,6 +20,8 @@ export interface Chat {
   lastActive: string;
   /** The other person's number or email, in a 1:1 chat. */
   handle?: string;
+  /** One of the chats you've written in most this year. Checked to start. */
+  suggested?: boolean;
 }
 
 export interface BaseInfo {

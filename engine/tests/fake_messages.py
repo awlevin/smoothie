@@ -36,6 +36,10 @@ MESSAGES = [
     (2, 3, 1000, "did you finish the show", False),
     (2, None, 1100, "finished it at 2am, call me at (415) 555-0134 when you're done", True),
     (2, None, 1200, "Loved “did you finish the show”", False),  # old-style tapback
+    (2, 3, 5000, "ok the ending though", False),
+    (2, None, 5050, "Reacted 😮 to “ok the ending though”", False),  # newer text tapback
+    (2, None, 5060, "https://example.com/clip", False),
+    (2, None, 5070, "this scene broke me honestly", False),
 ]
 
 

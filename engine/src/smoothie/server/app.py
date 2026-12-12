@@ -19,7 +19,7 @@ from smoothie import keys, seed
 from smoothie.blenders.tinker import TinkerBlender, explain
 from smoothie.ingest.imessage import AccessError
 from smoothie.pairs import Mode, Pair
-from smoothie.recipe import Pantry, Picks
+from smoothie.recipe import Pantry, Picks, suggest
 from smoothie.server.runner import Busy, Runner
 from smoothie.store import Store
 
@@ -56,6 +56,7 @@ class ChatOut(Model):
     pairs: int
     last_active: str
     handle: str | None = None
+    suggested: bool = False
 
 
 class Line(Model):
@@ -206,6 +207,7 @@ def create_app(token: str, port: int, deps: Deps, static_dir: Path | None = None
             rows = await asyncio.to_thread(deps.pantry.chat_list)
         except AccessError as e:
             raise HTTPException(status_code=403, detail=str(e)) from e
+        picks = suggest(rows)
         return [
             ChatOut(
                 id=str(c.id),
@@ -215,6 +217,7 @@ def create_app(token: str, port: int, deps: Deps, static_dir: Path | None = None
                 pairs=n,
                 last_active=c.last_active.isoformat() if c.last_active else "",
                 handle=c.handle,
+                suggested=c.id in picks,
             )
             for c, n in rows
             if n > 0

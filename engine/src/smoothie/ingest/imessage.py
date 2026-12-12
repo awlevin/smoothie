@@ -7,7 +7,7 @@ runs Smoothie (Terminal, iTerm, …). We open it read-only and never write.
 import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from smoothie.ingest.contacts import Contacts, pretty_handle
@@ -33,6 +33,8 @@ class ChatSummary:
     last_active: datetime | None
     handle: str | None = None
     """The other person's number or email, in a 1:1 chat."""
+    recent_you_sent: int = 0
+    """Your texts here in the past year (since `list_chats`'s `since`)."""
 
 
 @dataclass(frozen=True)
@@ -71,14 +73,23 @@ def connect(path: Path = MESSAGES_DB) -> sqlite3.Connection:
 _REAL = "m.associated_message_type = 0 AND m.item_type = 0"
 
 
-def list_chats(conn: sqlite3.Connection, contacts: Contacts | None = None) -> list[ChatSummary]:
+def _apple_ns(when: datetime) -> int:
+    return int((when.timestamp() - _APPLE_EPOCH) * 1e9)
+
+
+def list_chats(
+    conn: sqlite3.Connection, contacts: Contacts | None = None, since: datetime | None = None
+) -> list[ChatSummary]:
     contacts = contacts or Contacts()
+    since = since or datetime.now(UTC) - timedelta(days=365)
     rows = conn.execute(
         f"""
         SELECT c.ROWID AS id, c.display_name, c.chat_identifier,
                (SELECT group_concat(h.id, char(31)) FROM chat_handle_join ch
                 JOIN handle h ON h.ROWID = ch.handle_id WHERE ch.chat_id = c.ROWID) AS handles,
                SUM(CASE WHEN m.is_from_me = 1 AND {_REAL} THEN 1 ELSE 0 END) AS you_sent,
+               SUM(CASE WHEN m.is_from_me = 1 AND {_REAL} AND m.date > :since
+                   THEN 1 ELSE 0 END) AS recent,
                MAX(m.date) AS last_date
         FROM chat c
         JOIN chat_message_join j ON j.chat_id = c.ROWID
@@ -86,7 +97,8 @@ def list_chats(conn: sqlite3.Connection, contacts: Contacts | None = None) -> li
         GROUP BY c.ROWID
         HAVING you_sent > 0
         ORDER BY you_sent DESC
-        """  # noqa: S608 - _REAL is a constant
+        """,  # noqa: S608 - _REAL is a constant
+        {"since": _apple_ns(since)},
     ).fetchall()
     out = []
     for r in rows:
@@ -101,6 +113,7 @@ def list_chats(conn: sqlite3.Connection, contacts: Contacts | None = None) -> li
                 you_sent=r["you_sent"],
                 last_active=apple_time(r["last_date"]),
                 handle=pretty_handle(handles[0]) if len(handles) == 1 else None,
+                recent_you_sent=r["recent"],
             )
         )
     return out

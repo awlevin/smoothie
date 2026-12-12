@@ -14,6 +14,12 @@ export const PACKING_SECONDS = 45;
 /** Saving the trained weights. */
 export const POURING_SECONDS = 30;
 
+/**
+ * Most of your own pairs one blend trains on: the newest ones, spread evenly across
+ * the chats you pick. Keep in step with `CHAT_PAIR_BUDGET` in engine/src/smoothie/recipe.py.
+ */
+export const CHAT_PAIR_BUDGET = 1200;
+
 export function planBlend(pairs: number): BlendPlan {
   return {
     pairs,

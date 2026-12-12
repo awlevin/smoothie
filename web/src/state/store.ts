@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { create } from "zustand";
-import { client } from "@/api";
+import { CHAT_PAIR_BUDGET, client } from "@/api";
 import { mockLongformPairs } from "@/api/mock-client";
 import type {
   BaseInfo,
@@ -142,7 +142,14 @@ export const useStore = create<State>((set, get) => ({
           chatsError = e instanceof Error ? e.message : String(e);
         }
       }
-      set({ pantry: { status: "ready", engine, chats, chatsError, base } });
+      const picked = get().selectedChats;
+      set({
+        pantry: { status: "ready", engine, chats, chatsError, base },
+        selectedChats:
+          client.live && picked.size === 0
+            ? new Set(chats.filter((c) => c.suggested).map((c) => c.id))
+            : picked,
+      });
     } catch (e) {
       set({ pantry: { status: "failed", error: e instanceof Error ? e.message : String(e) } });
     }
@@ -259,9 +266,10 @@ export function useIngredientCounts(): Record<PairSource, number> {
   });
   return {
     base: useBase && ready ? ready.base.pairs : 0,
-    chats: (ready?.chats ?? [])
-      .filter((c) => selectedChats.has(c.id))
-      .reduce((n, c) => n + c.pairs, 0),
+    chats: Math.min(
+      CHAT_PAIR_BUDGET,
+      (ready?.chats ?? []).filter((c) => selectedChats.has(c.id)).reduce((n, c) => n + c.pairs, 0),
+    ),
     posts: longform.posts,
     sites: longform.sites,
   };

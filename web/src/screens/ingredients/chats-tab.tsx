@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CHAT_PAIR_BUDGET } from "@/api";
 import type { Chat } from "@/api/types";
 import { formatCount, formatLastActive } from "@/lib/format";
 import { useStore } from "@/state/store";
@@ -39,6 +40,7 @@ export function ChatsTab() {
 
   if (pantry.status === "ready" && pantry.chatsError) return <NoAccess error={pantry.chatsError} />;
   const chats = pantry.status === "ready" ? pantry.chats : [];
+  const picked = chats.filter((c) => selected.has(c.id)).reduce((n, c) => n + c.pairs, 0);
   const q = query.trim().toLowerCase();
   const visible = chats.filter(
     (c) => c.name.toLowerCase().includes(q) || (c.handle?.toLowerCase().includes(q) ?? false),
@@ -48,8 +50,10 @@ export function ChatsTab() {
     <section className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-[56ch] text-ink-soft">
-          Pick the chats where you're most yourself. Your texts become the answers it learns.
-          Everyone else's are only context.
+          {chats.some((c) => c.suggested)
+            ? "We checked the chats you've written in most this year. Change any you like."
+            : "Pick the chats where you're most yourself."}{" "}
+          Your texts become the answers it learns. Everyone else's are only context.
         </p>
         {pantry.status === "ready" && (
           <p className="flex shrink-0 items-center gap-1.5 rounded-full bg-kiwi-wash px-3 py-1 text-sm font-semibold text-kiwi-deep">
@@ -58,6 +62,14 @@ export function ChatsTab() {
           </p>
         )}
       </div>
+
+      {picked > CHAT_PAIR_BUDGET && (
+        <p className="text-sm text-ink-soft">
+          You picked {formatCount(picked)} pairs. Smoothie learns from the newest{" "}
+          {formatCount(CHAT_PAIR_BUDGET)}, shared evenly across these chats, so the blend stays
+          quick and your voice doesn't drown out the base.
+        </p>
+      )}
 
       <div className="overflow-hidden rounded-panel bg-surface ring-1 ring-line">
         <div className="border-b border-line p-3">

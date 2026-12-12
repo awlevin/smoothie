@@ -14,5 +14,5 @@ function pick(): SmoothieClient {
 }
 
 export const client: SmoothieClient = pick();
-export { planBlend, planSeconds } from "./plan";
+export { CHAT_PAIR_BUDGET, planBlend, planSeconds } from "./plan";
 export type * from "./types";

@@ -30,6 +30,18 @@ def test_list_chats_counts_only_real_messages(db):
     assert chats["Trivia night"].handle is None
 
 
+def test_list_chats_counts_your_recent_texts(db):
+    from datetime import UTC, datetime
+
+    from tests.fake_messages import T0
+
+    after = {
+        c.id: c.recent_you_sent
+        for c in list_chats(db, since=datetime.fromtimestamp(T0 + 3000, UTC))
+    }
+    assert after == {1: 0, 2: 3}
+
+
 def test_list_chats_names_people_from_contacts(db, tmp_path: Path):
     chats = {c.id: c for c in list_chats(db, load(make_contacts(tmp_path / "ab")))}
     assert chats[2].name == "Theo"
@@ -57,4 +69,7 @@ def test_chat_pairs(db):
 
 def test_chat_pairs_scrub_and_skip_tapbacks(db):
     pairs = chat_pairs(2, "Theo", iter_messages(db, 2))
-    assert [p.target for p in pairs] == ["finished it at 2am, call me at [phone] when you're done"]
+    assert [p.target for p in pairs] == [
+        "finished it at 2am, call me at [phone] when you're done",
+        "this scene broke me honestly",  # no tapback, no bare link line
+    ]

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -21,14 +22,13 @@ MAX_CONTEXT_TURNS = 8
 MIN_TARGET_WORDS = 3
 HOLD_OUT_EVERY = 20  # about 5%
 
-_TAPBACK_PREFIXES = (
-    "Loved “",
-    "Liked “",
-    "Disliked “",
-    "Laughed at “",
-    "Emphasized “",
-    "Questioned “",
+# Reactions sent to phones without iMessage reactions arrive as text. They aren't writing.
+_TAPBACK = re.compile(
+    r"^(?:(?:Loved|Liked|Disliked|Laughed at|Emphasized|Questioned)"
+    r"|Reacted .{1,16}? to"
+    r"|Removed an? .{1,16}? from) [“\"]"
 )
+_LINK_LINE = "[link]"
 
 
 @dataclass(frozen=True)
@@ -61,8 +61,7 @@ class _Turn:
 def _turns(messages: Iterable[Message]) -> list[_Turn]:
     turns: list[_Turn] = []
     for m in messages:
-        # Old-style reactions arrive as text ("Loved “…”"). They aren't writing.
-        if m.text.startswith(_TAPBACK_PREFIXES):
+        if _TAPBACK.match(m.text):
             continue
         prev = turns[-1] if turns else None
         if prev and prev.sender == m.sender and m.sent_at - prev.last.sent_at <= TURN_GAP:
@@ -71,6 +70,11 @@ def _turns(messages: Iterable[Message]) -> list[_Turn]:
         else:
             turns.append(_Turn(m.sender, [m.text], m, m))
     return turns
+
+
+def _without_bare_links(text: str) -> str:
+    """A line that's only a link teaches nothing about how you write."""
+    return "\n".join(line for line in text.split("\n") if line.strip() != _LINK_LINE)
 
 
 def _useful_target(text: str) -> bool:
@@ -99,7 +103,7 @@ def chat_pairs(chat_id: int, label: str, messages: Iterable[Message]) -> list[Pa
         speaker(turn.sender)  # number people in order of appearance
         if turn.sender != "me":
             continue
-        target = scrub("\n".join(turn.texts))
+        target = _without_bare_links(scrub("\n".join(turn.texts)))
         if not _useful_target(target):
             continue
         context = [
