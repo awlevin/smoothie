@@ -55,6 +55,7 @@ class ChatOut(Model):
     you_sent: int
     pairs: int
     last_active: str
+    handle: str | None = None
 
 
 class Line(Model):
@@ -213,6 +214,7 @@ def create_app(token: str, port: int, deps: Deps, static_dir: Path | None = None
                 you_sent=c.you_sent,
                 pairs=n,
                 last_active=c.last_active.isoformat() if c.last_active else "",
+                handle=c.handle,
             )
             for c, n in rows
             if n > 0

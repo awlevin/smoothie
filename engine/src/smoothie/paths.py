@@ -8,6 +8,12 @@ MESSAGES_DB = Path(
 )
 """`SMOOTHIE_MESSAGES_DB` points at another database, such as an invented one for demos."""
 
+CONTACTS_DIR = Path(
+    os.environ.get("SMOOTHIE_CONTACTS_DIR")
+    or Path.home() / "Library" / "Application Support" / "AddressBook"
+)
+"""Where macOS keeps Contacts. `SMOOTHIE_CONTACTS_DIR` points elsewhere (empty: no names)."""
+
 
 def home() -> Path:
     """Smoothie's data folder. `SMOOTHIE_HOME` overrides it (tests use this)."""

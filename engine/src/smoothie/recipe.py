@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from smoothie import seed
-from smoothie.ingest import imessage
+from smoothie.ingest import contacts, imessage
 from smoothie.pairs import Pair, chat_pairs
 
 
@@ -22,9 +22,11 @@ class Pantry:
     def __init__(
         self,
         messages_db: Path = imessage.MESSAGES_DB,
+        load_contacts: Callable[[], contacts.Contacts] = contacts.load,
         load_seed: Callable[[], list[Pair]] = seed.load,
     ) -> None:
         self.messages_db = messages_db
+        self._load_contacts = load_contacts
         self._load_seed = load_seed
         self._seed: list[Pair] | None = None
         self._chats: dict[int, tuple[str, list[Pair]]] = {}
@@ -39,7 +41,7 @@ class Pantry:
         conn = imessage.connect(self.messages_db)
         try:
             out = []
-            for chat in imessage.list_chats(conn):
+            for chat in imessage.list_chats(conn, self._load_contacts()):
                 key = chat.id
                 cached = self._chats.get(key)
                 if cached is None or cached[0] != str(chat.last_active):

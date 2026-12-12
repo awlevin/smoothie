@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { Chat } from "@/api/types";
 import { formatCount, formatLastActive } from "@/lib/format";
 import { useStore } from "@/state/store";
 import { Avatar, Checkbox, CheckIcon, cn, LockIcon, SearchIcon, TextField } from "@/ui";
@@ -23,6 +24,13 @@ function NoAccess({ error }: { error: string }) {
   );
 }
 
+/** The line under a chat's name: who's in a group, or how to reach the person. */
+function chatDetail(chat: Chat): string {
+  if (chat.others > 1) return `You and ${chat.others} others`;
+  if (chat.handle && chat.handle !== chat.name) return chat.handle;
+  return "Just the two of you";
+}
+
 export function ChatsTab() {
   const pantry = useStore((s) => s.pantry);
   const selected = useStore((s) => s.selectedChats);
@@ -31,7 +39,10 @@ export function ChatsTab() {
 
   if (pantry.status === "ready" && pantry.chatsError) return <NoAccess error={pantry.chatsError} />;
   const chats = pantry.status === "ready" ? pantry.chats : [];
-  const visible = chats.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const q = query.trim().toLowerCase();
+  const visible = chats.filter(
+    (c) => c.name.toLowerCase().includes(q) || (c.handle?.toLowerCase().includes(q) ?? false),
+  );
 
   return (
     <section className="flex flex-col gap-4">
@@ -80,9 +91,7 @@ export function ChatsTab() {
                   <Avatar name={chat.name} group={chat.others > 1} />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-semibold">{chat.name}</span>
-                    <span className="text-sm text-ink-soft">
-                      {chat.others > 1 ? `You and ${chat.others} others` : "Just the two of you"}
-                    </span>
+                    <span className="text-sm text-ink-soft">{chatDetail(chat)}</span>
                   </span>
                   <span className="hidden w-32 flex-col items-end text-right sm:flex">
                     <span className="text-sm font-semibold tabular-nums">

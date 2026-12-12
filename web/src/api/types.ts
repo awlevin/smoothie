@@ -18,6 +18,8 @@ export interface Chat {
   pairs: number;
   /** ISO date of the latest message. */
   lastActive: string;
+  /** The other person's number or email, in a 1:1 chat. */
+  handle?: string;
 }
 
 export interface BaseInfo {

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from smoothie.ingest.contacts import Contacts, pretty_handle
 from smoothie.ingest.typedstream import decode_attributed_body
 from smoothie.paths import MESSAGES_DB
 
@@ -30,6 +31,8 @@ class ChatSummary:
     others: int
     you_sent: int
     last_active: datetime | None
+    handle: str | None = None
+    """The other person's number or email, in a 1:1 chat."""
 
 
 @dataclass(frozen=True)
@@ -68,12 +71,13 @@ def connect(path: Path = MESSAGES_DB) -> sqlite3.Connection:
 _REAL = "m.associated_message_type = 0 AND m.item_type = 0"
 
 
-def list_chats(conn: sqlite3.Connection) -> list[ChatSummary]:
+def list_chats(conn: sqlite3.Connection, contacts: Contacts | None = None) -> list[ChatSummary]:
+    contacts = contacts or Contacts()
     rows = conn.execute(
         f"""
-        SELECT c.ROWID AS id,
-               COALESCE(NULLIF(c.display_name, ''), c.chat_identifier) AS name,
-               (SELECT COUNT(*) FROM chat_handle_join h WHERE h.chat_id = c.ROWID) AS others,
+        SELECT c.ROWID AS id, c.display_name, c.chat_identifier,
+               (SELECT group_concat(h.id, char(31)) FROM chat_handle_join ch
+                JOIN handle h ON h.ROWID = ch.handle_id WHERE ch.chat_id = c.ROWID) AS handles,
                SUM(CASE WHEN m.is_from_me = 1 AND {_REAL} THEN 1 ELSE 0 END) AS you_sent,
                MAX(m.date) AS last_date
         FROM chat c
@@ -84,16 +88,22 @@ def list_chats(conn: sqlite3.Connection) -> list[ChatSummary]:
         ORDER BY you_sent DESC
         """  # noqa: S608 - _REAL is a constant
     ).fetchall()
-    return [
-        ChatSummary(
-            id=r["id"],
-            name=r["name"],
-            others=max(1, r["others"]),
-            you_sent=r["you_sent"],
-            last_active=apple_time(r["last_date"]),
+    out = []
+    for r in rows:
+        handles = r["handles"].split("\x1f") if r["handles"] else []
+        if not handles and not r["display_name"]:
+            handles = [r["chat_identifier"]]
+        out.append(
+            ChatSummary(
+                id=r["id"],
+                name=contacts.chat_name(r["display_name"], handles),
+                others=max(1, len(handles)),
+                you_sent=r["you_sent"],
+                last_active=apple_time(r["last_date"]),
+                handle=pretty_handle(handles[0]) if len(handles) == 1 else None,
+            )
         )
-        for r in rows
-    ]
+    return out
 
 
 def _clean(text: str | None) -> str:

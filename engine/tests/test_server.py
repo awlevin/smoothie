@@ -71,9 +71,9 @@ async def test_status_chats_and_pairs(setup):
             "running": False,
         }
         chats = (await c.get("/api/chats")).json()
-        assert [(x["name"], x["pairs"]) for x in chats] == [
-            ("Trivia night", 1),
-            ("+15550000003", 1),
+        assert [(x["name"], x["handle"], x["pairs"]) for x in chats] == [
+            ("Trivia night", None, 1),
+            ("(555) 000-0003", "(555) 000-0003", 1),
         ]
         base = (await c.get("/api/base")).json()
         assert base["pairs"] == 19 and base["license"] == "MIT"

@@ -2,8 +2,10 @@ from pathlib import Path
 
 import pytest
 
+from smoothie.ingest.contacts import load
 from smoothie.ingest.imessage import AccessError, connect, iter_messages, list_chats
 from smoothie.pairs import chat_pairs
+from tests.fake_contacts import make_contacts
 from tests.fake_messages import make_db
 
 
@@ -23,7 +25,16 @@ def test_list_chats_counts_only_real_messages(db):
     chats = {c.name: c for c in list_chats(db)}
     assert chats["Trivia night"].others == 2
     assert chats["Trivia night"].you_sent == 3  # the tapback row is ignored
-    assert chats["+15550000003"].others == 1
+    assert chats["(555) 000-0003"].others == 1
+    assert chats["(555) 000-0003"].handle == "(555) 000-0003"
+    assert chats["Trivia night"].handle is None
+
+
+def test_list_chats_names_people_from_contacts(db, tmp_path: Path):
+    chats = {c.id: c for c in list_chats(db, load(make_contacts(tmp_path / "ab")))}
+    assert chats[2].name == "Theo"
+    assert chats[2].handle == "(555) 000-0003"
+    assert chats[1].name == "Trivia night"  # a group's own name wins
 
 
 def test_messages_decode_attributed_body(db):
