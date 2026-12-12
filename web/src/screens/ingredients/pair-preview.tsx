@@ -20,9 +20,11 @@ function usePairs(): Pair[] {
   const selectedPosts = useStore((s) => s.selectedPosts);
   const sites = useStore((s) => s.sites);
   const removed = useStore((s) => s.removedPairs);
+  const useBase = useStore((s) => s.useBase);
   return mockPairs.filter((p) => {
     if (removed.has(p.id)) return false;
     if (p.kind === "chat") return selectedChats.has(p.chatId);
+    if (p.ingredient === "base") return useBase;
     if (p.ingredient === "posts")
       return posts.some((post) => post.title === p.sourceLabel && selectedPosts.has(post.id));
     return sites.some((s) => s.url === p.sourceLabel && s.status === "ready");

@@ -2,6 +2,14 @@
 
 Status: proposal. Only `web/` exists today, as a clickable mock on fake data.
 
+## Goal
+
+A model that writes like a human, not like an AI. Your own writing is a
+supplement on top of a base of varied human writing: it makes the voice more
+yours, and writing from many places (texts, email, posts, notes, site copy)
+gives it a rounder picture of your prose than any one of them alone. Which
+mixes work best is an open question: see [experiments.md](experiments.md).
+
 ## Shape of the product
 
 Smoothie runs on the user's Mac. One command starts a local server and opens
@@ -20,7 +28,7 @@ and the user's chats should never pass through a server we run.
 | ------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | UI            | Vite, React 19, TypeScript, Tailwind v4, Radix primitives, Motion                    | Static build, no server rendering needed. Radix gives accessible switches, checkboxes, tabs and tooltips that we style ourselves.                                           |
 | UI state      | Zustand                                                                              | One small store for the 4-step flow.                                                                                                                                        |
-| Engine        | Python 3.13+, FastAPI, Uvicorn                                                       | The Tinker SDK and its cookbook are Python. MLX (the future local option), Hugging Face datasets and tokenizers are Python too. One language for all ML code.               |
+| Engine        | Python 3.13+, FastAPI, Uvicorn                                                       | The Tinker SDK and its cookbook are Python. So are Hugging Face datasets and tokenizers, and Posel's scripts we build on. One language for all ML code.                     |
 | Distribution  | One PyPI package, run with `uvx`                                                     | `uv` fetches Python itself, so the user needs no setup. The built UI ships inside the wheel as static files. An `npx smoothie` shim that calls `uvx` is cheap to add later. |
 | Storage       | SQLite in `~/Library/Application Support/Smoothie/`                                  | Projects, sources, pairs, runs, chat history.                                                                                                                               |
 | Secrets       | macOS Keychain via `keyring`                                                         | Tinker, Anthropic and OpenAI keys never touch disk in plain text.                                                                                                           |
@@ -61,16 +69,17 @@ smoothie/
       ├─ pairs/                chat → (context, reply); long-form → (brief, text)
       ├─ blenders/
       │  ├─ base.py            Blender protocol: estimate, train, sample
-      │  ├─ tinker.py          Inkling-2-Mini via Tinker
-      │  └─ mlx.py             (later) local Qwen on Apple silicon
+      │  └─ tinker.py          Inkling-2-Mini via Tinker
+      ├─ seed/                 base human-writing sets (Posel's tweets first)
+      ├─ experiments/          data-mix runs and their evaluations
       ├─ compare/              baseline prompts, few-shot picker, provider calls
       └─ store/                SQLite schema and access
 ```
 
 ## Data flow
 
-1. **Ingredients.** Ingest writes raw items to SQLite. The pair builder makes
-   training pairs:
+1. **Ingredients.** The base set is on by default. Ingest writes the user's raw
+   items to SQLite. The pair builder makes training pairs:
    - Chats: the last N turns of a thread as context, the user's next message as
      the target. Only the user's messages are targets. Consecutive messages
      from the user merge into one target.

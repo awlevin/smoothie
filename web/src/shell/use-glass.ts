@@ -1,7 +1,8 @@
 import type { Layer } from "@/glass/color";
-import { useIngredientCounts, useStore } from "@/state/store";
+import { totalPairs as sumPairs, useIngredientCounts, useStore } from "@/state/store";
 
 export const ingredientColors = {
+  base: "#d8c4ea",
   chats: "#e8336f",
   posts: "#ffb21a",
   sites: "#7bb534",
@@ -21,8 +22,10 @@ const FULL_AT = 3500;
 export function useGlass(): GlassState {
   const counts = useIngredientCounts();
   const blend = useStore((s) => s.blend);
-  const totalPairs = counts.chats + counts.posts + counts.sites;
+  const totalPairs = sumPairs(counts);
+  // Bottom to top: the base settles first.
   const layers: Layer[] = [
+    { color: ingredientColors.base, amount: counts.base },
     { color: ingredientColors.chats, amount: counts.chats },
     { color: ingredientColors.posts, amount: counts.posts },
     { color: ingredientColors.sites, amount: counts.sites },

@@ -1,6 +1,14 @@
 import { create } from "zustand";
-import type { BlendEvent, CompareModelId, IngredientKind, SiteSource, Starter } from "@/api/types";
+import type {
+  BlendEvent,
+  CompareModelId,
+  IngredientKind,
+  PairSource,
+  SiteSource,
+  Starter,
+} from "@/api/types";
 import {
+  base,
   chatPairs,
   chats,
   fetchedSite,
@@ -61,6 +69,8 @@ interface State {
   ingredientTab: IngredientKind;
   setIngredientTab: (tab: IngredientKind) => void;
 
+  useBase: boolean;
+  setUseBase: (on: boolean) => void;
   selectedChats: Set<string>;
   toggleChat: (id: string, on: boolean) => void;
   selectedPosts: Set<string>;
@@ -109,6 +119,8 @@ export const useStore = create<State>((set, get) => ({
   ingredientTab: "chats",
   setIngredientTab: (ingredientTab) => set({ ingredientTab }),
 
+  useBase: true,
+  setUseBase: (useBase) => set({ useBase }),
   selectedChats: new Set(initialSelectedChats),
   toggleChat: (id, on) => set({ selectedChats: toggled(get().selectedChats, id, on) }),
   selectedPosts: new Set(posts.map((p) => p.id)),
@@ -170,11 +182,13 @@ window.addEventListener("hashchange", () => {
 });
 
 /** Pair counts per ingredient, from the current selection. */
-export function useIngredientCounts(): Record<IngredientKind, number> {
+export function useIngredientCounts(): Record<PairSource, number> {
+  const useBase = useStore((s) => s.useBase);
   const selectedChats = useStore((s) => s.selectedChats);
   const selectedPosts = useStore((s) => s.selectedPosts);
   const siteList = useStore((s) => s.sites);
   return {
+    base: useBase ? base.pairs : 0,
     chats: chats.filter((c) => selectedChats.has(c.id)).reduce((n, c) => n + chatPairs(c), 0),
     posts: posts
       .filter((p) => selectedPosts.has(p.id))
@@ -183,4 +197,13 @@ export function useIngredientCounts(): Record<IngredientKind, number> {
       .filter((s) => s.status === "ready")
       .reduce((n, s) => n + longformPairs(s.words), 0),
   };
+}
+
+export function totalPairs(counts: Record<PairSource, number>): number {
+  return counts.base + counts.chats + counts.posts + counts.sites;
+}
+
+/** Pairs from the user's own writing, without the base. */
+export function yourPairs(counts: Record<PairSource, number>): number {
+  return counts.chats + counts.posts + counts.sites;
 }

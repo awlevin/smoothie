@@ -1,9 +1,10 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import type { PairSource } from "@/api/types";
 import { Glass } from "@/glass/glass";
 import { formatCount } from "@/lib/format";
 import { useGlass } from "@/shell/use-glass";
-import { useIngredientCounts } from "@/state/store";
+import { useIngredientCounts, yourPairs } from "@/state/store";
 import { Button } from "@/ui";
 
 const sparks = [
@@ -15,16 +16,17 @@ const sparks = [
   { x: 86, y: -28, c: "#7bb534" },
 ];
 
-function flavour(counts: Record<"chats" | "posts" | "sites", number>): string {
-  const names = { chats: "chats", posts: "posts", sites: "site copy" };
-  const ranked = (Object.keys(counts) as (keyof typeof counts)[])
+function flavour(counts: Record<PairSource, number>): string {
+  const names = { chats: "texts", posts: "posts", sites: "site copy" };
+  const ranked = (Object.keys(names) as (keyof typeof names)[])
     .filter((k) => counts[k] > 0)
     .sort((a, b) => counts[b] - counts[a]);
   const [first, second, third] = ranked;
-  if (!first) return "";
-  if (!second) return `All ${names[first]}.`;
-  if (!third) return `Mostly ${names[first]}, with a splash of ${names[second]}.`;
-  return `Mostly ${names[first]}, a splash of ${names[second]}, a twist of ${names[third]}.`;
+  const base = counts.base > 0 ? " on a base of human writing" : "";
+  if (!first) return counts.base > 0 ? "A base of human writing." : "";
+  if (!second) return `All ${names[first]}${base}.`;
+  if (!third) return `Mostly ${names[first]}, with a splash of ${names[second]}${base}.`;
+  return `Mostly ${names[first]}, a splash of ${names[second]}, a twist of ${names[third]}${base}.`;
 }
 
 export function Reveal({ onDone }: { onDone: () => void }) {
@@ -93,7 +95,10 @@ export function Reveal({ onDone }: { onDone: () => void }) {
           Meet your Smoothie
         </h1>
         <p className="max-w-[44ch] text-lg text-ink-soft">
-          Blended from {formatCount(glass.totalPairs)} things you wrote. {flavour(counts)}
+          {yourPairs(counts) > 0
+            ? `Blended from ${formatCount(yourPairs(counts))} things you wrote. `
+            : ""}
+          {flavour(counts)}
         </p>
       </motion.div>
 

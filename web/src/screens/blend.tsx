@@ -3,14 +3,14 @@ import { useEffect } from "react";
 import { formatCount, formatEta } from "@/lib/format";
 import { Screen } from "@/shell/screen";
 import { cancelBlend, skipBlend, startBlend } from "@/state/blend-run";
-import { useIngredientCounts, useStore } from "@/state/store";
+import { totalPairs, useIngredientCounts, useStore } from "@/state/store";
 import { Button, ProgressBar, Sparkline } from "@/ui";
 
 export function BlendScreen() {
   const blend = useStore((s) => s.blend);
   const goTo = useStore((s) => s.goTo);
   const counts = useIngredientCounts();
-  const pairs = counts.chats + counts.posts + counts.sites;
+  const pairs = totalPairs(counts);
 
   useEffect(() => {
     startBlend(pairs);

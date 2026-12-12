@@ -57,6 +57,14 @@ export const sites: SiteSource[] = [
   { id: "s3", url: "tuesdayroasters.co", status: "blocked", pages: 0, words: 0 },
 ];
 
+/** The human-writing base. Real numbers from Posel's open dataset; no rows are copied here. */
+export const base = {
+  pairs: 619,
+  writers: 64,
+  sourceLabel: "Human writing base",
+  url: "https://huggingface.co/datasets/poseljacob/tweet-human-vs-ai-v5",
+};
+
 /** Long writing is cut into passages of about 150 words, each with its own brief. */
 export function longformPairs(words: number): number {
   return Math.round(words / 150);
@@ -66,6 +74,14 @@ export function longformPairs(words: number): number {
 export const fetchedSite = { pages: 5, words: 2200 };
 
 export const pairs: Pair[] = [
+  {
+    id: "pr0",
+    kind: "brief",
+    ingredient: "base",
+    sourceLabel: "Human writing base",
+    brief: "Moving cities, packing the kitchen last, finding a lost birthday card",
+    text: "packed the kitchen last like an idiot and found a birthday card from 2019 in the cereal cupboard. happy birthday to me i guess",
+  },
   {
     id: "pr1",
     kind: "chat",

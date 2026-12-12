@@ -6,6 +6,9 @@
 
 export type IngredientKind = "chats" | "posts" | "sites";
 
+/** Everything a pair can come from: your ingredients plus the human-writing base. */
+export type PairSource = IngredientKind | "base";
+
 export interface Chat {
   id: string;
   name: string;
@@ -50,7 +53,7 @@ export interface ChatPair {
 export interface BriefPair {
   id: string;
   kind: "brief";
-  ingredient: "posts" | "sites";
+  ingredient: "posts" | "sites" | "base";
   sourceLabel: string;
   brief: string;
   text: string;

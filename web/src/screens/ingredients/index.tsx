@@ -3,8 +3,9 @@ import type { IngredientKind } from "@/api/types";
 import { formatCount } from "@/lib/format";
 import { Screen } from "@/shell/screen";
 import { ingredientColors } from "@/shell/use-glass";
-import { useIngredientCounts, useStore } from "@/state/store";
+import { totalPairs, useIngredientCounts, useStore } from "@/state/store";
 import { Button, cn, LockIcon } from "@/ui";
+import { BasePanel } from "./base-panel";
 import { ChatsTab } from "./chats-tab";
 import { PairPreview } from "./pair-preview";
 import { PostsTab } from "./posts-tab";
@@ -21,19 +22,19 @@ export function IngredientsScreen() {
   const setTab = useStore((s) => s.setIngredientTab);
   const goTo = useStore((s) => s.goTo);
   const counts = useIngredientCounts();
-  const total = counts.chats + counts.posts + counts.sites;
+  const total = totalPairs(counts);
 
   return (
     <Screen
       title="Pick your ingredients"
-      intro="Choose writing that sounds like you on a good day. Smoothie learns your voice from it."
+      intro="Start from human writing, then add your own. Writing from more places gives it a rounder voice."
       footer={
         <>
           <p className="flex flex-1 items-start gap-2 text-sm text-ink-soft">
             <LockIcon className="mt-0.5 size-4 shrink-0" />
             <span>
-              Your writing stays on this Mac for now. When you blend, it goes to the model you pick
-              next, and that provider's terms decide what they may do with it.
+              Your writing stays on this Mac for now. When you blend, it goes to Tinker to train
+              your model. You'll see what they may do with it before you start.
             </span>
           </p>
           <Button size="lg" disabled={total === 0} onClick={() => goTo("blender")}>
@@ -42,6 +43,8 @@ export function IngredientsScreen() {
         </>
       }
     >
+      <BasePanel />
+
       <Tabs.Root
         value={tab}
         onValueChange={(v) => setTab(v as IngredientKind)}
