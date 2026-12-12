@@ -1,22 +1,21 @@
-import { freeformReplies } from "@/mock/data";
-import type { BlendEvent, BlendPhase, BlendPlan, SmoothieClient } from "./types";
-
-const EPOCHS = 3;
-const BATCH_SIZE = 32;
-const LORA_RANK = 32;
-/** Roughly what a Tinker step takes for this model and batch size. */
-const SECONDS_PER_STEP = 8.2;
-/** Upload and tokenize time before step 1, in real seconds. */
-const PACKING_SECONDS = 45;
-/** Time to save the trained weights, in real seconds. */
-const POURING_SECONDS = 30;
+import {
+  base,
+  chats,
+  compareModels,
+  freeformReplies,
+  longformPairs,
+  pairs as mockPairs,
+  posts,
+  sites,
+  starters,
+} from "@/mock/data";
+import { PACKING_SECONDS, POURING_SECONDS, planSeconds } from "./plan";
+import type { BlendEvent, BlendPhase, BlendPlan, Picks, SmoothieClient } from "./types";
 
 /** The mock squeezes a ~25 minute run into this many milliseconds. */
 const DEMO_RUN_MS = 40_000;
 
-const messages: Record<Exclude<BlendPhase, "training" | "done">, string[]> & {
-  training: string[][];
-} = {
+const messages: Record<"packing" | "pouring", string[]> & { training: string[][] } = {
   packing: ["Packing your ingredients", "Sending your pairs to Tinker"],
   training: [
     ["First pass. Learning the words you reach for", "Noticing how you start a reply"],
@@ -32,106 +31,115 @@ function lossAt(step: number, total: number, epoch: number): number {
   return Math.max(0.9, base + noise * 0.06);
 }
 
-export function planBlend(pairs: number): BlendPlan {
+function wait(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/** Long-form pair counts for the mock's invented posts and sites. */
+export function mockLongformPairs(picks: Picks): { posts: number; sites: number } {
   return {
-    pairs,
-    epochs: EPOCHS,
-    batchSize: BATCH_SIZE,
-    loraRank: LORA_RANK,
-    totalSteps: Math.max(1, Math.ceil((pairs * EPOCHS) / BATCH_SIZE)),
-    secondsPerStep: SECONDS_PER_STEP,
+    posts: posts
+      .filter((p) => picks.postIds.includes(p.id))
+      .reduce((n, p) => n + longformPairs(p.words), 0),
+    sites: sites
+      .filter((s) => picks.siteIds.includes(s.id) && s.status === "ready")
+      .reduce((n, s) => n + longformPairs(s.words), 0),
   };
 }
 
-/** Real seconds the whole run should take, start to finish. */
-export function planSeconds(plan: BlendPlan): number {
-  return PACKING_SECONDS + plan.totalSteps * plan.secondsPerStep + POURING_SECONDS;
+function runDemo(plan: BlendPlan, onEvent: (event: BlendEvent) => void): () => void {
+  const { totalSteps, epochs } = plan;
+  const realTotal = planSeconds(plan);
+  const msPerRealSecond = DEMO_RUN_MS / realTotal;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let elapsed = 0;
+  const emit = (delayReal: number, event: () => BlendEvent) => {
+    elapsed += delayReal;
+    timers.push(setTimeout(() => onEvent(event()), elapsed * msPerRealSecond));
+  };
+  const at = (phase: BlendPhase, step: number, epoch: number, eta: number, message: string) => ({
+    phase,
+    step,
+    totalSteps,
+    epoch,
+    epochs,
+    loss: step > 0 ? lossAt(step, totalSteps, epoch) : null,
+    etaSeconds: eta,
+    message,
+  });
+
+  const packingTicks = 6;
+  for (let i = 0; i < packingTicks; i++) {
+    const msg = messages.packing[i < packingTicks / 2 ? 0 : 1] ?? "";
+    emit(PACKING_SECONDS / packingTicks, () =>
+      at("packing", 0, 1, realTotal - (PACKING_SECONDS * (i + 1)) / packingTicks, msg),
+    );
+  }
+  const stepsPerEpoch = Math.ceil(totalSteps / epochs);
+  for (let step = 1; step <= totalSteps; step++) {
+    // Steps vary a little, like real ones do.
+    const jitter = 1 + 0.12 * Math.sin(step * 1.7);
+    emit(plan.secondsPerStep * jitter, () => {
+      const epoch = Math.min(epochs, Math.ceil(step / stepsPerEpoch));
+      const inEpoch = step - (epoch - 1) * stepsPerEpoch;
+      const pool = messages.training[epoch - 1] ?? [];
+      const eta = (totalSteps - step) * plan.secondsPerStep + POURING_SECONDS;
+      return at("training", step, epoch, eta, pool[inEpoch / stepsPerEpoch < 0.5 ? 0 : 1] ?? "");
+    });
+  }
+  const pouringTicks = 4;
+  for (let i = 0; i < pouringTicks; i++) {
+    const eta = POURING_SECONDS - (POURING_SECONDS * (i + 1)) / pouringTicks;
+    emit(POURING_SECONDS / pouringTicks, () =>
+      at("pouring", totalSteps, epochs, eta, messages.pouring[0] ?? ""),
+    );
+  }
+  emit(0.5, () => at("done", totalSteps, epochs, 0, "Ready"));
+  return () => {
+    for (const t of timers) clearTimeout(t);
+  };
 }
 
 export const mockClient: SmoothieClient = {
-  planBlend,
+  live: false,
+  ingredients: ["chats", "posts", "sites"],
+  compareModels,
 
-  startBlend(plan, onEvent) {
-    const { totalSteps, epochs } = plan;
-    const realTotal = planSeconds(plan);
-    const msPerRealSecond = DEMO_RUN_MS / realTotal;
-    const packingTicks = 6;
-    const pouringTicks = 4;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-
-    let elapsed = 0;
-    const emit = (delayReal: number, event: () => BlendEvent) => {
-      elapsed += delayReal;
-      timers.push(setTimeout(() => onEvent(event()), elapsed * msPerRealSecond));
-    };
-
-    for (let i = 0; i < packingTicks; i++) {
-      emit(PACKING_SECONDS / packingTicks, () => ({
-        phase: "packing",
-        step: 0,
-        totalSteps,
-        epoch: 1,
-        epochs,
-        loss: null,
-        etaSeconds: realTotal - (PACKING_SECONDS * (i + 1)) / packingTicks,
-        message: messages.packing[i < packingTicks / 2 ? 0 : 1] ?? "",
-      }));
-    }
-
-    const stepsPerEpoch = Math.ceil(totalSteps / epochs);
-    for (let step = 1; step <= totalSteps; step++) {
-      // Steps vary a little, like real ones do.
-      const jitter = 1 + 0.12 * Math.sin(step * 1.7);
-      emit(plan.secondsPerStep * jitter, () => {
-        const epoch = Math.min(epochs, Math.ceil(step / stepsPerEpoch));
-        const inEpoch = step - (epoch - 1) * stepsPerEpoch;
-        const pool = messages.training[epoch - 1] ?? [];
-        return {
-          phase: "training",
-          step,
-          totalSteps,
-          epoch,
-          epochs,
-          loss: lossAt(step, totalSteps, epoch),
-          etaSeconds: (totalSteps - step) * plan.secondsPerStep + POURING_SECONDS,
-          message: pool[inEpoch / stepsPerEpoch < 0.5 ? 0 : 1] ?? "",
-        };
-      });
-    }
-
-    for (let i = 0; i < pouringTicks; i++) {
-      emit(POURING_SECONDS / pouringTicks, () => ({
-        phase: "pouring",
-        step: totalSteps,
-        totalSteps,
-        epoch: epochs,
-        epochs,
-        loss: lossAt(totalSteps, totalSteps, epochs),
-        etaSeconds: POURING_SECONDS - (POURING_SECONDS * (i + 1)) / pouringTicks,
-        message: messages.pouring[0] ?? "",
-      }));
-    }
-
-    emit(0.5, () => ({
-      phase: "done",
-      step: totalSteps,
-      totalSteps,
-      epoch: epochs,
-      epochs,
-      loss: lossAt(totalSteps, totalSteps, epochs),
-      etaSeconds: 0,
-      message: "Ready",
-    }));
-
+  async status() {
     return {
-      cancel: () => {
-        for (const t of timers) clearTimeout(t);
-      },
+      messagesOk: true,
+      messagesError: null,
+      tinkerKey: false,
+      blendReady: false,
+      running: false,
     };
   },
-
+  async base() {
+    return base;
+  },
+  async chats() {
+    return chats;
+  },
+  async pairs(picks) {
+    return mockPairs.filter((p) => {
+      if (p.kind === "chat") return picks.chatIds.includes(p.chatId);
+      if (p.ingredient === "base") return picks.useBase;
+      if (p.ingredient === "posts")
+        return posts.some(
+          (post) => post.title === p.sourceLabel && picks.postIds.includes(post.id),
+        );
+      return sites.some((s) => s.url === p.sourceLabel && picks.siteIds.includes(s.id));
+    });
+  },
+  async starters() {
+    return starters;
+  },
+  async saveTinkerKey() {},
+  async startBlend(_picks, plan, onEvent) {
+    return { cancel: runDemo(plan, onEvent) };
+  },
   async reply(model, _prompt, starter) {
-    await new Promise((r) => setTimeout(r, 350 + Math.random() * 650));
-    return starter ? starter.replies[model] : freeformReplies[model];
+    await wait(350 + Math.random() * 650);
+    return (starter ? starter.replies?.[model] : freeformReplies[model]) ?? "";
   },
 };

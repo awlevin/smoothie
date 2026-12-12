@@ -1,10 +1,10 @@
+import { client } from "@/api";
 import type { CompareModelId } from "@/api/types";
-import { compareModels } from "@/mock/data";
 import { type Round, useStore } from "@/state/store";
 import { cn } from "@/ui";
 import { ResponseCell } from "./response-cell";
 
-const letters = ["A", "B", "C"];
+const letters = ["A", "B", "C", "D"];
 
 function Prompt({ round }: { round: Round }) {
   const starter = round.starter;
@@ -40,6 +40,8 @@ function Prompt({ round }: { round: Round }) {
     </div>
   );
 }
+
+const { compareModels } = client;
 
 export function RoundView({ round }: { round: Round }) {
   const blind = useStore((s) => s.blind);

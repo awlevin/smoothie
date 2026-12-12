@@ -11,15 +11,21 @@ const TICK_MS = 22;
 
 function useReply(round: Round, model: CompareModel, enabled: boolean) {
   const [full, setFull] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState(0);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    client.reply(model.id, round.text, round.starter).then((text) => {
-      if (live) setFull(text);
-    });
+    client.reply(model.id, round.text, round.starter).then(
+      (text) => {
+        if (live) setFull(text);
+      },
+      (e: unknown) => {
+        if (live) setError(e instanceof Error ? e.message : String(e));
+      },
+    );
     return () => {
       live = false;
     };
@@ -43,7 +49,11 @@ function useReply(round: Round, model: CompareModel, enabled: boolean) {
     return () => clearInterval(id);
   }, [full, reduceMotion]);
 
-  return { text: full?.slice(0, shown) ?? null, done: full !== null && shown >= full.length };
+  return {
+    text: full?.slice(0, shown) ?? null,
+    done: full !== null && shown >= full.length,
+    error,
+  };
 }
 
 function AddKey({ provider }: { provider: "anthropic" | "openai" }) {
@@ -93,7 +103,7 @@ export function ResponseCell({ round, model, blindLabel, revealed }: ResponseCel
   const keys = useStore((s) => s.keys);
   const guess = useStore((s) => s.guess);
   const hasKey = model.keyProvider === "tinker" || keys[model.keyProvider];
-  const { text, done } = useReply(round, model, hasKey);
+  const { text, done, error } = useReply(round, model, hasKey);
   const hidden = blindLabel !== undefined && !revealed;
   const isSmoothie = model.id === "smoothie";
   const picked = round.guess === model.id;
@@ -131,6 +141,10 @@ export function ResponseCell({ round, model, blindLabel, revealed }: ResponseCel
 
       {!hasKey && model.keyProvider !== "tinker" ? (
         <AddKey provider={model.keyProvider} />
+      ) : error ? (
+        <p role="alert" className="text-berry-deep">
+          {error}
+        </p>
       ) : text === null ? (
         <p className="flex gap-1 py-2" role="status" aria-label="Writing">
           {[0, 1, 2].map((i) => (

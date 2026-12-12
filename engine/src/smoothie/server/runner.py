@@ -6,7 +6,7 @@ import secrets
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
-from smoothie.blenders.tinker import BlendEvent, TinkerBlender
+from smoothie.blenders.tinker import BlendEvent, TinkerBlender, explain
 from smoothie.pairs import Pair
 from smoothie.store import Store
 
@@ -62,7 +62,8 @@ class Runner:
             path = await blender.train(pairs, on_event, self._stop, f"smoothie-{blend_id}")
         except Exception as e:  # any failure ends the blend and is shown to the user
             await asyncio.gather(*self._pending)
-            self.store.finish_blend(blend_id, "failed", error=str(e))
+            message = explain(e)
+            self.store.finish_blend(blend_id, "failed", error=message)
             last = self.events[-1] if self.events else {}
             await self._publish(
                 BlendEvent(
@@ -74,7 +75,7 @@ class Runner:
                     loss=last.get("loss"),
                     eta_seconds=None,
                     message="The blend failed",
-                    error=str(e),
+                    error=message,
                 )
             )
             return

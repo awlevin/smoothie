@@ -1,28 +1,64 @@
-import type { Chat, CompareModel, Pair, PostSource, SiteSource, Starter } from "@/api/types";
+import type {
+  BaseInfo,
+  Chat,
+  CompareModel,
+  CompareModelId,
+  Pair,
+  PostSource,
+  SiteSource,
+  Starter,
+} from "@/api/types";
 
 /** Fake data for the clickable mock. Every name and line here is invented. */
 
 export const userName = "Jordan";
 
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
 export const chats: Chat[] = [
-  { id: "c1", name: "The Group Chat", others: 5, youSent: 3912, lastActive: "Today" },
-  { id: "c2", name: "Maya", others: 1, youSent: 6204, lastActive: "Today" },
-  { id: "c3", name: "Dev & Priya", others: 2, youSent: 2330, lastActive: "Yesterday" },
-  { id: "c4", name: "Theo", others: 1, youSent: 2981, lastActive: "Mon" },
-  { id: "c5", name: "Mom", others: 1, youSent: 1120, lastActive: "Sun" },
-  { id: "c6", name: "Climbing crew", others: 7, youSent: 812, lastActive: "Dec 2" },
-  { id: "c7", name: "Book club (we don't read)", others: 6, youSent: 455, lastActive: "Nov 28" },
-  { id: "c8", name: "Launch war room", others: 9, youSent: 640, lastActive: "Nov 14" },
-  { id: "c9", name: "Greg (landlord)", others: 1, youSent: 41, lastActive: "Oct 30" },
-  { id: "c10", name: "+1 (415) 555-0134", others: 1, youSent: 3, lastActive: "Sep 9" },
+  {
+    id: "c1",
+    name: "The Group Chat",
+    others: 5,
+    youSent: 3912,
+    pairs: 1643,
+    lastActive: daysAgo(0),
+  },
+  { id: "c2", name: "Maya", others: 1, youSent: 6204, pairs: 2606, lastActive: daysAgo(0) },
+  { id: "c3", name: "Dev & Priya", others: 2, youSent: 2330, pairs: 979, lastActive: daysAgo(1) },
+  { id: "c4", name: "Theo", others: 1, youSent: 2981, pairs: 1252, lastActive: daysAgo(3) },
+  { id: "c5", name: "Mom", others: 1, youSent: 1120, pairs: 470, lastActive: daysAgo(4) },
+  { id: "c6", name: "Climbing crew", others: 7, youSent: 812, pairs: 341, lastActive: daysAgo(10) },
+  {
+    id: "c7",
+    name: "Book club (we don't read)",
+    others: 6,
+    youSent: 455,
+    pairs: 191,
+    lastActive: daysAgo(14),
+  },
+  {
+    id: "c8",
+    name: "Launch war room",
+    others: 9,
+    youSent: 640,
+    pairs: 269,
+    lastActive: daysAgo(28),
+  },
+  { id: "c9", name: "Greg (landlord)", others: 1, youSent: 41, pairs: 17, lastActive: daysAgo(43) },
+  {
+    id: "c10",
+    name: "+1 (415) 555-0134",
+    others: 1,
+    youSent: 3,
+    pairs: 1,
+    lastActive: daysAgo(94),
+  },
 ];
 
 export const initialSelectedChats = ["c1", "c3"];
-
-/** About how many training pairs a chat yields once your back-to-back texts are merged. */
-export function chatPairs(chat: Chat): number {
-  return Math.round(chat.youSent * 0.42);
-}
 
 export const posts: PostSource[] = [
   {
@@ -58,10 +94,12 @@ export const sites: SiteSource[] = [
 ];
 
 /** The human-writing base. Real numbers from Posel's open dataset; no rows are copied here. */
-export const base = {
+export const base: BaseInfo = {
   pairs: 619,
   writers: 64,
-  sourceLabel: "Human writing base",
+  label: "Human writing base",
+  credit: "Jacob Posel, tweet-human-vs-ai-v5",
+  license: "MIT",
   url: "https://huggingface.co/datasets/poseljacob/tweet-human-vs-ai-v5",
 };
 
@@ -86,6 +124,7 @@ export const pairs: Pair[] = [
     id: "pr1",
     kind: "chat",
     chatId: "c2",
+    sourceLabel: "Maya",
     context: [
       { from: "Maya", text: "ok be honest is the haircut bad" },
       { from: "Maya", text: "i can take it" },
@@ -104,6 +143,7 @@ export const pairs: Pair[] = [
     id: "pr3",
     kind: "chat",
     chatId: "c3",
+    sourceLabel: "Dev & Priya",
     context: [
       { from: "Dev", text: "who's in for thursday trivia" },
       { from: "Priya", text: "me if we pick a team name that isn't a pun" },
@@ -122,6 +162,7 @@ export const pairs: Pair[] = [
     id: "pr5",
     kind: "chat",
     chatId: "c1",
+    sourceLabel: "The Group Chat",
     context: [
       { from: "Sam", text: "reminder that the cabin deposit is due friday" },
       { from: "Lou", text: "wait how much was it again" },
@@ -141,6 +182,7 @@ export const pairs: Pair[] = [
     id: "pr7",
     kind: "chat",
     chatId: "c4",
+    sourceLabel: "Theo",
     context: [{ from: "Theo", text: "did you finish the show" }],
     reply:
       "finished it at 2am and now i'm a different person. call me when you're done. bring snacks, and also tissues",
@@ -224,7 +266,7 @@ export const starters: Starter[] = [
 ];
 
 /** Replies for anything typed that isn't a starter. */
-export const freeformReplies: Record<"smoothie" | "claude" | "gpt", string> = {
+export const freeformReplies: Partial<Record<CompareModelId, string>> = {
   smoothie: "ok wait, say more. i have opinions but i need the whole story first",
   claude:
     "Great question! There are a few ways to look at this — it really depends on what matters most to you. Want me to break down the options?",

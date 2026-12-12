@@ -1,22 +1,20 @@
+import { useMemo } from "react";
 import { create } from "zustand";
+import { client } from "@/api";
+import { mockLongformPairs } from "@/api/mock-client";
 import type {
+  BaseInfo,
   BlendEvent,
+  Chat,
   CompareModelId,
+  EngineStatus,
   IngredientKind,
   PairSource,
+  Picks,
   SiteSource,
   Starter,
 } from "@/api/types";
-import {
-  base,
-  chatPairs,
-  chats,
-  fetchedSite,
-  initialSelectedChats,
-  longformPairs,
-  posts,
-  sites,
-} from "@/mock/data";
+import { fetchedSite, initialSelectedChats, posts, sites } from "@/mock/data";
 
 export const steps = ["ingredients", "blender", "blend", "pour"] as const;
 export type Step = (typeof steps)[number];
@@ -58,13 +56,28 @@ function shuffled<T>(items: T[]): T[] {
 export type BlendState =
   | { status: "idle" }
   | { status: "running"; event: BlendEvent | null; losses: number[] }
-  | { status: "done"; event: BlendEvent; losses: number[] };
+  | { status: "done"; event: BlendEvent; losses: number[] }
+  | { status: "failed"; error: string; losses: number[] };
+
+export type Pantry =
+  | { status: "loading" }
+  | {
+      status: "ready";
+      engine: EngineStatus;
+      chats: Chat[];
+      chatsError: string | null;
+      base: BaseInfo;
+    }
+  | { status: "failed"; error: string };
 
 interface State {
   step: Step;
   /** Furthest step reached. The rail lets you go back, not skip ahead. */
   reached: number;
   goTo: (step: Step) => void;
+
+  pantry: Pantry;
+  loadPantry: () => Promise<void>;
 
   ingredientTab: IngredientKind;
   setIngredientTab: (tab: IngredientKind) => void;
@@ -116,16 +129,35 @@ export const useStore = create<State>((set, get) => ({
     window.location.hash = `/${step}`;
   },
 
+  pantry: { status: "loading" },
+  loadPantry: async () => {
+    try {
+      const [engine, base] = await Promise.all([client.status(), client.base()]);
+      let chats: Chat[] = [];
+      let chatsError: string | null = engine.messagesError;
+      if (engine.messagesOk) {
+        try {
+          chats = await client.chats();
+        } catch (e) {
+          chatsError = e instanceof Error ? e.message : String(e);
+        }
+      }
+      set({ pantry: { status: "ready", engine, chats, chatsError, base } });
+    } catch (e) {
+      set({ pantry: { status: "failed", error: e instanceof Error ? e.message : String(e) } });
+    }
+  },
+
   ingredientTab: "chats",
   setIngredientTab: (ingredientTab) => set({ ingredientTab }),
 
   useBase: true,
   setUseBase: (useBase) => set({ useBase }),
-  selectedChats: new Set(initialSelectedChats),
+  selectedChats: new Set(client.live ? [] : initialSelectedChats),
   toggleChat: (id, on) => set({ selectedChats: toggled(get().selectedChats, id, on) }),
-  selectedPosts: new Set(posts.map((p) => p.id)),
+  selectedPosts: new Set(client.live ? [] : posts.map((p) => p.id)),
   togglePost: (id, on) => set({ selectedPosts: toggled(get().selectedPosts, id, on) }),
-  sites,
+  sites: client.live ? [] : sites,
   addSite: (raw) => {
     const url = raw
       .trim()
@@ -166,7 +198,7 @@ export const useStore = create<State>((set, get) => ({
       id: `r${Date.now()}`,
       starter: "starter" in input ? input.starter : undefined,
       text: "starter" in input ? "" : input.text,
-      blindOrder: shuffled<CompareModelId>(["smoothie", "claude", "gpt"]),
+      blindOrder: shuffled(client.compareModels.map((m) => m.id)),
     };
     set({ rounds: [...get().rounds, round] });
   },
@@ -181,21 +213,57 @@ window.addEventListener("hashchange", () => {
   window.scrollTo({ top: 0 });
 });
 
-/** Pair counts per ingredient, from the current selection. */
-export function useIngredientCounts(): Record<PairSource, number> {
+/** What the user picked, in the shape the client takes. */
+export function currentPicks(): Picks {
+  return picksFrom(useStore.getState());
+}
+
+function picksFrom(s: State): Picks {
+  return {
+    chatIds: [...s.selectedChats],
+    useBase: s.useBase,
+    removed: [...s.removedPairs],
+    postIds: [...s.selectedPosts],
+    siteIds: s.sites.filter((x) => x.status === "ready").map((x) => x.id),
+  };
+}
+
+/** The current picks, as a value that only changes when they do. */
+export function usePicks(): Picks {
   const useBase = useStore((s) => s.useBase);
   const selectedChats = useStore((s) => s.selectedChats);
   const selectedPosts = useStore((s) => s.selectedPosts);
   const siteList = useStore((s) => s.sites);
+  const removedPairs = useStore((s) => s.removedPairs);
+  return useMemo(
+    () =>
+      picksFrom({ useBase, selectedChats, selectedPosts, sites: siteList, removedPairs } as State),
+    [useBase, selectedChats, selectedPosts, siteList, removedPairs],
+  );
+}
+
+/** Pair counts per ingredient, from the current selection. Training pairs only. */
+export function useIngredientCounts(): Record<PairSource, number> {
+  const pantry = useStore((s) => s.pantry);
+  const useBase = useStore((s) => s.useBase);
+  const selectedChats = useStore((s) => s.selectedChats);
+  const selectedPosts = useStore((s) => s.selectedPosts);
+  const siteList = useStore((s) => s.sites);
+  const ready = pantry.status === "ready" ? pantry : null;
+  const longform = mockLongformPairs({
+    chatIds: [],
+    useBase: false,
+    removed: [],
+    postIds: client.live ? [] : [...selectedPosts],
+    siteIds: client.live ? [] : siteList.filter((x) => x.status === "ready").map((x) => x.id),
+  });
   return {
-    base: useBase ? base.pairs : 0,
-    chats: chats.filter((c) => selectedChats.has(c.id)).reduce((n, c) => n + chatPairs(c), 0),
-    posts: posts
-      .filter((p) => selectedPosts.has(p.id))
-      .reduce((n, p) => n + longformPairs(p.words), 0),
-    sites: siteList
-      .filter((s) => s.status === "ready")
-      .reduce((n, s) => n + longformPairs(s.words), 0),
+    base: useBase && ready ? ready.base.pairs : 0,
+    chats: (ready?.chats ?? [])
+      .filter((c) => selectedChats.has(c.id))
+      .reduce((n, c) => n + c.pairs, 0),
+    posts: longform.posts,
+    sites: longform.sites,
   };
 }
 

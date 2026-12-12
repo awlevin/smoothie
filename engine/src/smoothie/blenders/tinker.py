@@ -29,6 +29,21 @@ _MESSAGES: dict[str, Sequence[str]] = {
 }
 
 
+def explain(error: Exception) -> str:
+    """Turn a Tinker failure into one plain sentence for the UI."""
+    import tinker
+
+    if isinstance(error, tinker.AuthenticationError):
+        return "Tinker didn't accept your key. Check it on the Blender screen."
+    if isinstance(error, tinker.PermissionDeniedError):
+        return "Your Tinker account can't use this model yet."
+    if isinstance(error, tinker.RateLimitError):
+        return "Tinker is busy or your account hit a limit. Try again in a few minutes."
+    if isinstance(error, tinker.APIConnectionError):
+        return "Can't reach Tinker. Check your internet connection."
+    return str(error) or type(error).__name__
+
+
 @dataclass(frozen=True)
 class Plan:
     pairs: int
@@ -208,7 +223,7 @@ class TinkerBlender:
         renderer = await asyncio.to_thread(self._rend)
         datums = [self._datum(renderer, p.mode, p.prompt, p.target) for p in train]
         svc = self._svc()
-        tc = await svc.create_lora_training_client_async(base_model=self.base_model, rank=self.rank)
+        tc = await svc.create_lora_training_client(base_model=self.base_model, rank=self.rank)
 
         rng = random.Random(self.seed)  # noqa: S311 - shuffling, not secrets
         step = 0
@@ -236,7 +251,7 @@ class TinkerBlender:
                 emit("training", step, epoch, loss, msg)
 
         emit("pouring", step, plan.epochs, loss, _MESSAGES["pouring"][0])
-        saved = await (await tc.save_weights_for_sampler_async(name=f"{run_name}-sft"))
+        saved = await tc.save_weights_for_sampler(name=f"{run_name}-sft")
         path: str = saved.path
         done = BlendEvent(
             phase="done",
@@ -268,10 +283,10 @@ class TinkerBlender:
         renderer = await asyncio.to_thread(self._rend)
         svc = self._svc()
         if model_path:
-            sampler = await svc.create_sampling_client_async(model_path=model_path)
+            sampler = await svc.create_sampling_client(model_path=model_path)
         else:
-            sampler = await svc.create_sampling_client_async(base_model=self.base_model)
-        resp = await sampler.sample_async(
+            sampler = await svc.create_sampling_client(base_model=self.base_model)
+        resp = await sampler.sample(
             prompt=renderer.build_generation_prompt(chat_messages(mode, prompt), effort=0.0),
             num_samples=n,
             sampling_params=types.SamplingParams(

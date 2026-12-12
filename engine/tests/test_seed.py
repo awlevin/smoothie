@@ -12,7 +12,7 @@ from smoothie.seed import SeedError, SeedFile, SeedSet
 def fake_set(lines: list[dict], held_out: bool = False) -> tuple[SeedSet, bytes]:
     body = "\n".join(json.dumps(x) for x in lines).encode()
     f = SeedFile("https://example.test/train.jsonl", hashlib.sha256(body).hexdigest(), held_out)
-    return SeedSet("fake", "Base", "Invented", "MIT", "https://example.test", (f,)), body
+    return SeedSet("fake", "Base", "Invented", "MIT", "https://example.test", 3, (f,)), body
 
 
 RECS = [

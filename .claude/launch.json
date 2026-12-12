@@ -7,6 +7,13 @@
       "runtimeArgs": ["--filter", "web", "dev"],
       "port": 5317,
       "url": "http://127.0.0.1:5317"
+    },
+    {
+      "name": "live",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev:live"],
+      "port": 5317,
+      "url": "http://127.0.0.1:5317"
     }
   ]
 }

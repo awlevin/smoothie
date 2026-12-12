@@ -1,29 +1,52 @@
-import { client } from "@/api";
-import type { BlendEvent, BlendPlan } from "@/api/types";
-import { useStore } from "./store";
+import { client, planBlend } from "@/api";
+import type { BlendEvent, BlendHandle, BlendPlan } from "@/api/types";
+import { currentPicks, useStore } from "./store";
 
 /** The one training run. Lives outside React so re-renders and remounts don't restart it. */
-let run: { cancel: () => void; plan: BlendPlan } | null = null;
+let run: { handle: BlendHandle | null; plan: BlendPlan } | null = null;
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
 
 export function startBlend(pairs: number): void {
   if (run || useStore.getState().blend.status !== "idle") return;
-  const plan = client.planBlend(pairs);
+  const plan = planBlend(pairs);
   const losses: number[] = [];
-  useStore.getState().setBlend({ status: "running", event: null, losses });
-  const handle = client.startBlend(plan, (event) => {
+  const set = useStore.getState().setBlend;
+  set({ status: "running", event: null, losses });
+  run = { handle: null, plan };
+
+  const onEvent = (event: BlendEvent) => {
     if (event.loss !== null && event.phase === "training") losses.push(event.loss);
     if (event.phase === "done") {
       run = null;
-      useStore.getState().setBlend({ status: "done", event, losses: [...losses] });
+      set({ status: "done", event, losses: [...losses] });
+    } else if (event.phase === "failed") {
+      run = null;
+      set({ status: "failed", error: event.error ?? event.message, losses: [...losses] });
+    } else if (event.phase === "stopped") {
+      run = null;
+      set({ status: "idle" });
     } else {
-      useStore.getState().setBlend({ status: "running", event, losses: [...losses] });
+      set({ status: "running", event, losses: [...losses] });
     }
-  });
-  run = { cancel: handle.cancel, plan };
+  };
+
+  client.startBlend(currentPicks(), plan, onEvent).then(
+    (handle) => {
+      if (run) run.handle = handle;
+      else handle.cancel();
+    },
+    (e: unknown) => {
+      run = null;
+      set({ status: "failed", error: errorText(e), losses: [] });
+    },
+  );
 }
 
 export function cancelBlend(): void {
-  run?.cancel();
+  run?.handle?.cancel();
   run = null;
   useStore.getState().setBlend({ status: "idle" });
 }
@@ -31,9 +54,9 @@ export function cancelBlend(): void {
 /** Mock only: jump to a finished run. */
 export function skipBlend(): void {
   const current = useStore.getState().blend;
-  if (!run || current.status !== "running") return;
+  if (client.live || !run || current.status !== "running") return;
   const { plan } = run;
-  run.cancel();
+  run.handle?.cancel();
   run = null;
   const losses = current.losses.length > 1 ? current.losses : [2.9, 2.1, 1.7, 1.45, 1.32];
   const event: BlendEvent = {

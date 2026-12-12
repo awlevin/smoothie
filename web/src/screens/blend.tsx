@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
+import { client } from "@/api";
 import { formatCount, formatEta } from "@/lib/format";
 import { Screen } from "@/shell/screen";
 import { cancelBlend, skipBlend, startBlend } from "@/state/blend-run";
@@ -16,9 +17,10 @@ export function BlendScreen() {
     startBlend(pairs);
   }, [pairs]);
 
-  const event = blend.status === "idle" ? null : blend.event;
+  const event = blend.status === "running" || blend.status === "done" ? blend.event : null;
   const losses = blend.status === "idle" ? [] : blend.losses;
   const done = blend.status === "done";
+  const failed = blend.status === "failed" ? blend.error : null;
   const progress = event
     ? event.phase === "packing"
       ? 0.02
@@ -28,13 +30,52 @@ export function BlendScreen() {
     : 0;
   const message = done ? "All blended" : (event?.message ?? "Warming up the blender");
 
+  if (failed !== null) {
+    return (
+      <Screen
+        title="The blend stopped"
+        intro="Fix what the message below says, then try again."
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                cancelBlend();
+                goTo("blender");
+              }}
+            >
+              Back to the blender
+            </Button>
+            <Button
+              size="lg"
+              className="ml-auto"
+              onClick={() => {
+                cancelBlend();
+                startBlend(pairs);
+              }}
+            >
+              Try again
+            </Button>
+          </>
+        }
+      >
+        <p
+          role="alert"
+          className="rounded-panel bg-berry-wash p-6 font-semibold text-berry-deep ring-1 ring-berry/25"
+        >
+          {failed}
+        </p>
+      </Screen>
+    );
+  }
+
   return (
     <Screen
       title={done ? "Your Smoothie is ready" : "Blending"}
       intro={
         done
           ? "It learned from everything you picked. Time for a taste."
-          : "Keep this window open. Your Mac is free to do other things meanwhile."
+          : "You can leave this page. The blend keeps going as long as Smoothie is running."
       }
       footer={
         done ? (
@@ -52,9 +93,11 @@ export function BlendScreen() {
             >
               Stop blending
             </Button>
-            <Button variant="ghost" size="sm" className="ml-auto" onClick={skipBlend}>
-              Demo: skip to the end
-            </Button>
+            {!client.live && (
+              <Button variant="ghost" size="sm" className="ml-auto" onClick={skipBlend}>
+                Demo: skip to the end
+              </Button>
+            )}
           </>
         )
       }
@@ -84,7 +127,11 @@ export function BlendScreen() {
               : "Getting ready"}
           </span>
           <span className="font-semibold text-ink tabular-nums">
-            {done ? "Done" : event ? formatEta(event.etaSeconds) : "Working out how long"}
+            {done
+              ? "Done"
+              : event?.etaSeconds != null
+                ? formatEta(event.etaSeconds)
+                : "Working out how long"}
           </span>
         </div>
       </section>

@@ -1,34 +1,50 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { client } from "@/api";
 import type { Pair } from "@/api/types";
-import { chats, pairs as mockPairs, posts } from "@/mock/data";
 import { ingredientColors } from "@/shell/use-glass";
-import { useStore } from "@/state/store";
+import { usePicks, useStore } from "@/state/store";
 import { Button, CloseIcon, RefreshIcon } from "@/ui";
 
 const PAGE = 4;
 
 function sourceOf(pair: Pair): { label: string; color: string } {
-  if (pair.kind === "chat") {
-    const chat = chats.find((c) => c.id === pair.chatId);
-    return { label: chat?.name ?? "Chat", color: ingredientColors.chats };
-  }
-  return { label: pair.sourceLabel, color: ingredientColors[pair.ingredient] };
+  const color = ingredientColors[pair.kind === "chat" ? "chats" : pair.ingredient];
+  return { label: pair.sourceLabel, color };
 }
 
+/** Training pairs for the current picks, your own first, then the base. Held-out ones stay hidden. */
 function usePairs(): Pair[] {
-  const selectedChats = useStore((s) => s.selectedChats);
-  const selectedPosts = useStore((s) => s.selectedPosts);
-  const sites = useStore((s) => s.sites);
+  const picks = usePicks();
   const removed = useStore((s) => s.removedPairs);
-  const useBase = useStore((s) => s.useBase);
-  return mockPairs.filter((p) => {
-    if (removed.has(p.id)) return false;
-    if (p.kind === "chat") return selectedChats.has(p.chatId);
-    if (p.ingredient === "base") return useBase;
-    if (p.ingredient === "posts")
-      return posts.some((post) => post.title === p.sourceLabel && selectedPosts.has(post.id));
-    return sites.some((s) => s.url === p.sourceLabel && s.status === "ready");
-  });
+  const [pairs, setPairs] = useState<Pair[]>([]);
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(() => {
+      client.pairs(picks).then(
+        (all) => {
+          if (!live) return;
+          const train = all.filter((p) => !p.heldOut);
+          const own = train.filter((p) => p.kind === "chat" || p.ingredient !== "base");
+          const base = train.filter((p) => p.kind === "brief" && p.ingredient === "base");
+          // Interleave so a big base doesn't push your own writing off the first page.
+          const mixed: Pair[] = [];
+          for (let i = 0; i < Math.max(own.length, base.length); i++) {
+            const a = own[i];
+            const b = base[i];
+            if (a) mixed.push(a);
+            if (b) mixed.push(b);
+          }
+          setPairs(mixed);
+        },
+        () => live && setPairs([]),
+      );
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [picks]);
+  return pairs.filter((p) => !removed.has(p.id));
 }
 
 function PairCard({ pair, onRemove }: { pair: Pair; onRemove: () => void }) {
@@ -52,12 +68,21 @@ function PairCard({ pair, onRemove }: { pair: Pair; onRemove: () => void }) {
 
       {pair.kind === "chat" ? (
         <div className="flex flex-col gap-1.5">
-          {pair.context.map((m) => (
-            <div key={m.text} className="flex max-w-[85%] flex-col items-start gap-0.5">
-              <span className="pl-3 text-xs text-ink-soft">{m.from}</span>
-              <p className="rounded-2xl rounded-bl-md bg-wash px-3.5 py-2">{m.text}</p>
-            </div>
-          ))}
+          {pair.context.map((m, i) =>
+            m.from === "You" ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines can repeat and never reorder
+              <div key={i} className="flex max-w-[85%] flex-col items-end gap-0.5 self-end">
+                <span className="pr-3 text-xs text-ink-soft">You, earlier</span>
+                <p className="rounded-2xl rounded-br-md bg-ink/10 px-3.5 py-2">{m.text}</p>
+              </div>
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines can repeat and never reorder
+              <div key={i} className="flex max-w-[85%] flex-col items-start gap-0.5">
+                <span className="pl-3 text-xs text-ink-soft">{m.from}</span>
+                <p className="rounded-2xl rounded-bl-md bg-wash px-3.5 py-2">{m.text}</p>
+              </div>
+            ),
+          )}
           <div className="mt-2 flex max-w-[85%] flex-col items-end gap-0.5 self-end">
             <span className="pr-3 text-xs text-ink-soft">You, the answer it learns</span>
             <p className="rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-yogurt">{pair.reply}</p>
@@ -66,11 +91,17 @@ function PairCard({ pair, onRemove }: { pair: Pair; onRemove: () => void }) {
       ) : (
         <div className="flex flex-col gap-3">
           <p className="rounded-2xl bg-wash px-3.5 py-2.5">
-            <span className="block text-xs text-ink-soft">Brief, written by Smoothie</span>
+            <span className="block text-xs text-ink-soft">
+              {pair.ingredient === "base" ? "Brief" : "Brief, written by Smoothie"}
+            </span>
             {pair.brief}
           </p>
           <div className="border-l-2 border-ink pl-3.5">
-            <span className="block text-xs text-ink-soft">You wrote, the answer it learns</span>
+            <span className="block text-xs text-ink-soft">
+              {pair.ingredient === "base"
+                ? "A person wrote, the answer it learns"
+                : "You wrote, the answer it learns"}
+            </span>
             <p className="max-w-[60ch]">{pair.text}</p>
           </div>
         </div>

@@ -1,7 +1,6 @@
 /**
  * The contract between the UI and the local engine.
- * Today `mockClient` implements it. Later an HTTP client generated from the
- * engine's OpenAPI schema will.
+ * `httpClient` talks to the engine; `mockClient` stands in with invented data.
  */
 
 export type IngredientKind = "chats" | "posts" | "sites";
@@ -15,7 +14,36 @@ export interface Chat {
   /** Other people in the thread. 1 for a 1:1 chat. */
   others: number;
   youSent: number;
+  /** Pairs it would train on. */
+  pairs: number;
+  /** ISO date of the latest message. */
   lastActive: string;
+}
+
+export interface BaseInfo {
+  pairs: number;
+  writers: number;
+  label: string;
+  credit: string;
+  license: string;
+  url: string;
+}
+
+export interface EngineStatus {
+  messagesOk: boolean;
+  messagesError: string | null;
+  tinkerKey: boolean;
+  blendReady: boolean;
+  running: boolean;
+}
+
+/** What the user picked on the Ingredients screen. */
+export interface Picks {
+  chatIds: string[];
+  useBase: boolean;
+  removed: string[];
+  postIds: string[];
+  siteIds: string[];
 }
 
 export interface PostSource {
@@ -46,6 +74,9 @@ export interface ChatPair {
   id: string;
   kind: "chat";
   chatId: string;
+  sourceLabel: string;
+  /** Kept out of training, for the taste test. */
+  heldOut?: boolean;
   context: Message[];
   reply: string;
 }
@@ -57,11 +88,12 @@ export interface BriefPair {
   sourceLabel: string;
   brief: string;
   text: string;
+  heldOut?: boolean;
 }
 
 export type Pair = ChatPair | BriefPair;
 
-export type CompareModelId = "smoothie" | "claude" | "gpt";
+export type CompareModelId = "smoothie" | "base" | "claude" | "gpt";
 
 export interface CompareModel {
   id: CompareModelId;
@@ -77,12 +109,15 @@ export interface Starter {
   /** Where this held-out example came from, in plain words. */
   sourceLabel: string;
   prompt: Message | { brief: string };
+  /** The thread before `prompt`, oldest first, when there is one. */
+  context?: Message[];
   /** What the user really wrote. Shown in the fourth column. */
   actual: string;
-  replies: Record<CompareModelId, string>;
+  /** Canned answers, mock only. */
+  replies?: Partial<Record<CompareModelId, string>>;
 }
 
-export type BlendPhase = "packing" | "training" | "pouring" | "done";
+export type BlendPhase = "packing" | "training" | "pouring" | "done" | "failed" | "stopped";
 
 export interface BlendEvent {
   phase: BlendPhase;
@@ -91,9 +126,10 @@ export interface BlendEvent {
   epoch: number;
   epochs: number;
   loss: number | null;
-  /** Seconds left, from measured step times. */
-  etaSeconds: number;
+  /** Seconds left, from measured step times. Null until the first step. */
+  etaSeconds: number | null;
   message: string;
+  error?: string | null;
 }
 
 export interface BlendPlan {
@@ -105,8 +141,30 @@ export interface BlendPlan {
   secondsPerStep: number;
 }
 
+export interface BlendHandle {
+  cancel: () => void;
+}
+
 export interface SmoothieClient {
-  planBlend(pairs: number): BlendPlan;
-  startBlend(plan: BlendPlan, onEvent: (event: BlendEvent) => void): { cancel: () => void };
+  /** True when this talks to the real engine. */
+  live: boolean;
+  /** Ingredient kinds this client can read today. */
+  ingredients: IngredientKind[];
+  /** The columns on the Pour screen. The Smoothie comes first. */
+  compareModels: CompareModel[];
+  status(): Promise<EngineStatus>;
+  base(): Promise<BaseInfo>;
+  chats(): Promise<Chat[]>;
+  /** Every pair the picks give, held-out ones included. */
+  pairs(picks: Picks): Promise<Pair[]>;
+  /** Held-out moments from the user's own writing. */
+  starters(picks: Picks): Promise<Starter[]>;
+  saveTinkerKey(key: string): Promise<void>;
+  /** Resolves once the blend has started; events then arrive on `onEvent`. */
+  startBlend(
+    picks: Picks,
+    plan: BlendPlan,
+    onEvent: (event: BlendEvent) => void,
+  ): Promise<BlendHandle>;
   reply(model: CompareModelId, prompt: string, starter?: Starter): Promise<string>;
 }

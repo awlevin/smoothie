@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { planBlend, planSeconds } from "@/api/mock-client";
+import { client, planBlend, planSeconds } from "@/api";
 import { formatCount, formatDuration } from "@/lib/format";
 import { Screen } from "@/shell/screen";
 import { totalPairs, useIngredientCounts, useStore, yourPairs } from "@/state/store";
@@ -17,12 +17,35 @@ export function BlenderScreen() {
   const goTo = useStore((s) => s.goTo);
   const tinkerKey = useStore((s) => s.tinkerKey);
   const setTinkerKey = useStore((s) => s.setTinkerKey);
+  const pantry = useStore((s) => s.pantry);
+  const keySaved = pantry.status === "ready" && pantry.engine.tinkerKey;
+  const [saving, setSaving] = useState(false);
+  const [keyError, setKeyError] = useState<string | null>(null);
   const counts = useIngredientCounts();
   const [showRecipe, setShowRecipe] = useState(false);
   const pairs = totalPairs(counts);
   const yours = yourPairs(counts);
   const plan = planBlend(pairs);
-  const keyLooksRight = tinkerKey.trim().length >= 8;
+  const typed = tinkerKey.trim();
+  const keyLooksRight = typed.startsWith("tml-") && typed.length >= 8;
+  const keyLooksWrong = typed.length >= 4 && !typed.startsWith("tml-");
+  const ready = keyLooksRight || (keySaved && typed.length === 0);
+
+  async function start() {
+    if (typed) {
+      setSaving(true);
+      setKeyError(null);
+      try {
+        await client.saveTinkerKey(typed);
+      } catch (e) {
+        setKeyError(e instanceof Error ? e.message : String(e));
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    goTo("blend");
+  }
 
   return (
     <Screen
@@ -40,8 +63,8 @@ export function BlenderScreen() {
           <p className="ml-auto hidden text-sm text-ink-soft sm:block">
             {formatCount(pairs)} pairs, {formatDuration(planSeconds(plan))}
           </p>
-          <Button size="lg" disabled={!keyLooksRight} onClick={() => goTo("blend")}>
-            Start blending
+          <Button size="lg" disabled={!ready || saving} onClick={start}>
+            {saving ? "Saving your key" : "Start blending"}
           </Button>
         </>
       }
@@ -72,22 +95,31 @@ export function BlenderScreen() {
             type="password"
             autoComplete="off"
             spellCheck={false}
-            placeholder="tk-…"
+            placeholder={keySaved ? "Saved. Paste a new one to replace it" : "tml-…"}
             value={tinkerKey}
             onChange={(e) => setTinkerKey(e.target.value)}
             leading={<KeyIcon className="size-4" />}
             hint={
-              <>
-                Saved in your Mac's Keychain.{" "}
-                <a
-                  href="https://thinkingmachines.ai/tinker/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-semibold text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink"
-                >
-                  Get a key
-                </a>
-              </>
+              keyError || keyLooksWrong ? (
+                <span className="text-berry-deep">
+                  {keyError ??
+                    "Tinker keys start with tml-. Copy it again from the Tinker console."}
+                </span>
+              ) : (
+                <>
+                  {keySaved
+                    ? "Your key is in your Mac's Keychain."
+                    : "Saved in your Mac's Keychain."}{" "}
+                  <a
+                    href="https://thinkingmachines.ai/tinker/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink"
+                  >
+                    Get a key
+                  </a>
+                </>
+              )
             }
           />
           <div className="flex gap-3 rounded-field bg-mango-wash p-4 text-sm">

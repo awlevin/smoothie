@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatEta } from "./format";
+import { formatDuration, formatEta, formatLastActive } from "./format";
 
 describe("formatEta", () => {
   it("says under a minute for short waits", () => {
@@ -22,5 +22,16 @@ describe("formatDuration", () => {
   it("rounds hours to the half", () => {
     expect(formatDuration(100 * 60)).toBe("about 1.5 hours");
     expect(formatDuration(60 * 60)).toBe("about 1 hour");
+  });
+});
+
+describe("formatLastActive", () => {
+  const now = new Date(2026, 11, 12, 15, 0);
+  it("talks like Messages", () => {
+    expect(formatLastActive(new Date(2026, 11, 12, 9).toISOString(), now)).toBe("Today");
+    expect(formatLastActive(new Date(2026, 11, 11, 23).toISOString(), now)).toBe("Yesterday");
+    expect(formatLastActive(new Date(2026, 11, 7).toISOString(), now)).toBe("Mon");
+    expect(formatLastActive(new Date(2026, 11, 2).toISOString(), now)).toBe("Dec 2");
+    expect(formatLastActive("nope", now)).toBe("");
   });
 });

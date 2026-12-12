@@ -1,5 +1,4 @@
 import { formatCount } from "@/lib/format";
-import { base } from "@/mock/data";
 import { ingredientColors } from "@/shell/use-glass";
 import { useStore } from "@/state/store";
 import { Switch } from "@/ui";
@@ -7,6 +6,8 @@ import { Switch } from "@/ui";
 export function BasePanel() {
   const useBase = useStore((s) => s.useBase);
   const setUseBase = useStore((s) => s.setUseBase);
+  const pantry = useStore((s) => s.pantry);
+  const base = pantry.status === "ready" ? pantry.base : null;
   return (
     <section
       aria-labelledby="base-heading"
@@ -23,9 +24,11 @@ export function BasePanel() {
             A base of human writing
           </h2>
           <p className="text-ink-soft">
-            {formatCount(base.pairs)} posts from {base.writers} writers, from{" "}
+            {base
+              ? `${formatCount(base.pairs)} posts from ${base.writers} writers, from `
+              : "From "}
             <a
-              href={base.url}
+              href={base?.url ?? "https://huggingface.co/datasets/poseljacob/tweet-human-vs-ai-v5"}
               target="_blank"
               rel="noreferrer"
               className="font-semibold text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink"

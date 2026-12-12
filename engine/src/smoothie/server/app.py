@@ -12,11 +12,11 @@ from typing import Annotated, Any, Literal
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from smoothie import keys, seed
-from smoothie.blenders.tinker import TinkerBlender
+from smoothie.blenders.tinker import TinkerBlender, explain
 from smoothie.ingest.imessage import AccessError
 from smoothie.pairs import Mode, Pair
 from smoothie.recipe import Pantry, Picks
@@ -40,6 +40,7 @@ class Status(Model):
 
 class BaseInfo(Model):
     pairs: int
+    writers: int
     label: str
     credit: str
     license: str
@@ -101,6 +102,14 @@ class ReplyIn(Model):
 
 class KeyIn(Model):
     key: str = Field(min_length=8)
+
+    @field_validator("key")
+    @classmethod
+    def tinker_shape(cls, v: str) -> str:
+        v = v.strip()
+        if not v.startswith("tml-"):
+            raise ValueError("Tinker keys start with tml-. Copy it again from the Tinker console.")
+        return v
 
 
 def _pair_out(p: Pair) -> PairOut:
@@ -180,6 +189,7 @@ def create_app(token: str, port: int, deps: Deps, static_dir: Path | None = None
         s = seed.POSEL_TWEETS
         return BaseInfo(
             pairs=sum(not p.held_out for p in pairs),
+            writers=s.writers,
             label=s.label,
             credit=s.credit,
             license=s.license,
@@ -261,12 +271,15 @@ def create_app(token: str, port: int, deps: Deps, static_dir: Path | None = None
             if ready is None:
                 raise HTTPException(status_code=409, detail="Blend a Smoothie first.")
             path = ready.model_path
-        (text,) = await deps.make_blender().sample(path, body.mode, body.prompt)
+        try:
+            (text,) = await deps.make_blender().sample(path, body.mode, body.prompt)
+        except Exception as e:  # Tinker's errors become one sentence for the UI
+            raise HTTPException(status_code=502, detail=explain(e)) from e
         return {"text": text}
 
     @app.put("/api/keys/tinker", status_code=204)
     async def put_key(body: Annotated[KeyIn, Body()]) -> None:
-        deps.put_key("tinker", body.key.strip())
+        deps.put_key("tinker", body.key)
 
     @app.delete("/api/keys/tinker", status_code=204)
     async def delete_key() -> None:

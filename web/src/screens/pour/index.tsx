@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { client } from "@/api";
+import { pickStarters } from "@/api/starters";
 import type { Starter } from "@/api/types";
-import { starters } from "@/mock/data";
 import { Screen } from "@/shell/screen";
-import { useStore } from "@/state/store";
+import { currentPicks, useStore } from "@/state/store";
 import { ArrowUpIcon, Button, ChatIcon, cn, FileIcon, Switch } from "@/ui";
 import { Reveal } from "./reveal";
 import { RoundView } from "./round-view";
@@ -63,6 +64,24 @@ function Composer() {
   );
 }
 
+const MAX_STARTERS = 3;
+
+/** Held-out moments from your own writing, a few at a time. */
+function useStarters(): Starter[] {
+  const [starters, setStarters] = useState<Starter[]>([]);
+  useEffect(() => {
+    let live = true;
+    client.starters(currentPicks()).then(
+      (all) => live && setStarters(pickStarters(all, MAX_STARTERS * 3)),
+      () => live && setStarters([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return starters;
+}
+
 export function PourScreen() {
   const revealed = useStore((s) => s.revealed);
   const setRevealed = useStore((s) => s.setRevealed);
@@ -70,6 +89,7 @@ export function PourScreen() {
   const setBlind = useStore((s) => s.setBlind);
   const rounds = useStore((s) => s.rounds);
   const list = useRef<HTMLDivElement>(null);
+  const starters = useStarters();
 
   const usedStarters = new Set(rounds.map((r) => r.starter?.id).filter(Boolean));
   const unused = starters.filter((s) => !usedStarters.has(s.id));
@@ -88,7 +108,11 @@ export function PourScreen() {
     <Screen
       wide
       title="Taste test"
-      intro="Ask it anything, or start with something you've really been asked. Two other models answer next to it."
+      intro={
+        client.live
+          ? "Ask it anything, or start with something you've really been asked. The same model before blending answers next to it."
+          : "Ask it anything, or start with something you've really been asked. Two other models answer next to it."
+      }
       aside={
         <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
           <Switch checked={blind} onCheckedChange={setBlind} label="Blind mode" />
@@ -123,11 +147,17 @@ export function PourScreen() {
             Real moments from your own writing that Smoothie kept out of training, so you can see
             how close it gets.
           </p>
-          <div className="grid gap-3 md:grid-cols-3">
-            {starters.map((s) => (
-              <StarterButton key={s.id} starter={s} />
-            ))}
-          </div>
+          {starters.length > 0 ? (
+            <div className="grid gap-3 md:grid-cols-3">
+              {starters.slice(0, MAX_STARTERS).map((s) => (
+                <StarterButton key={s.id} starter={s} />
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-panel border-2 border-dashed border-line-strong px-6 py-10 text-center text-ink-soft">
+              None held out this time. Pick more chats next blend, or type something below.
+            </p>
+          )}
         </section>
       ) : (
         <div ref={list} className="flex flex-col gap-12 *:scroll-mt-8">

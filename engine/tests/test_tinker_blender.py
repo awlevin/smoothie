@@ -28,7 +28,7 @@ class FakeTraining:
         self.lrs.append(params.learning_rate)
         return _done()
 
-    async def save_weights_for_sampler_async(self, name: str):
+    def save_weights_for_sampler(self, name: str):
         return _done(SimpleNamespace(path=f"tinker://fake/{name}"))
 
 
@@ -36,7 +36,7 @@ class FakeSampler:
     def __init__(self) -> None:
         self.prompts: list[Any] = []
 
-    async def sample_async(self, prompt: Any, num_samples: int, sampling_params: Any):
+    async def sample(self, prompt: Any, num_samples: int, sampling_params: Any):
         self.prompts.append(prompt)
         return SimpleNamespace(sequences=[SimpleNamespace(tokens=[i]) for i in range(num_samples)])
 
@@ -47,11 +47,11 @@ class FakeService:
         self.sampler = FakeSampler()
         self.sampler_args: dict[str, Any] = {}
 
-    async def create_lora_training_client_async(self, base_model: str, rank: int):
+    async def create_lora_training_client(self, base_model: str, rank: int):
         assert rank == 32
         return self.training
 
-    async def create_sampling_client_async(self, **kw: Any):
+    async def create_sampling_client(self, **kw: Any):
         self.sampler_args = kw
         return self.sampler
 
@@ -144,3 +144,15 @@ async def test_sample_uses_trained_or_base_model():
     await b.sample(None, "spark", "Spark: hi")
     assert svc.sampler_args == {"base_model": "thinkingmachines/Inkling-2-Mini"}
     assert svc.sampler.prompts[0][0]["role"] == "system"
+
+
+def test_explain_auth_error():
+    import httpx
+    import tinker
+
+    from smoothie.blenders.tinker import explain
+
+    req = httpx.Request("GET", "https://example.test")
+    err = tinker.AuthenticationError("bad", response=httpx.Response(401, request=req), body=None)
+    assert explain(err).startswith("Tinker didn't accept your key")
+    assert explain(RuntimeError("boom")) == "boom"

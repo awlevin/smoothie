@@ -35,7 +35,7 @@ class Pantry:
         return self._seed
 
     def chat_list(self) -> list[tuple[imessage.ChatSummary, int]]:
-        """Every chat you've written in, with how many pairs it would give."""
+        """Every chat you've written in, with how many pairs it would train on."""
         conn = imessage.connect(self.messages_db)
         try:
             out = []
@@ -45,7 +45,8 @@ class Pantry:
                 if cached is None or cached[0] != str(chat.last_active):
                     pairs = chat_pairs(chat.id, chat.name, imessage.iter_messages(conn, chat.id))
                     self._chats[key] = (str(chat.last_active), pairs)
-                out.append((chat, len(self._chats[key][1])))
+                trainable = sum(not p.held_out for p in self._chats[key][1])
+                out.append((chat, trainable))
             return out
         finally:
             conn.close()

@@ -8,7 +8,9 @@
     "check": "pnpm check:web && pnpm check:engine",
     "fix": "biome check --write .",
     "check:web": "biome check . && pnpm --filter web typecheck && pnpm --filter web test",
-    "check:engine": "cd engine && uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -q"
+    "check:engine": "cd engine && uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -q",
+    "dev:live": "node scripts/dev-live.mjs",
+    "build:engine": "pnpm --filter web exec tsc -p . && pnpm --filter web exec vite build --outDir ../engine/src/smoothie/static --emptyOutDir"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11"

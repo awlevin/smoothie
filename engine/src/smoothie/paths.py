@@ -3,7 +3,10 @@
 import os
 from pathlib import Path
 
-MESSAGES_DB = Path.home() / "Library" / "Messages" / "chat.db"
+MESSAGES_DB = Path(
+    os.environ.get("SMOOTHIE_MESSAGES_DB") or Path.home() / "Library" / "Messages" / "chat.db"
+)
+"""`SMOOTHIE_MESSAGES_DB` points at another database, such as an invented one for demos."""
 
 
 def home() -> Path:

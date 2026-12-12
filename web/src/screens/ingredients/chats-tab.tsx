@@ -1,13 +1,36 @@
 import { useState } from "react";
-import { formatCount } from "@/lib/format";
-import { chatPairs, chats } from "@/mock/data";
+import { formatCount, formatLastActive } from "@/lib/format";
 import { useStore } from "@/state/store";
-import { Avatar, Checkbox, CheckIcon, cn, SearchIcon, TextField } from "@/ui";
+import { Avatar, Checkbox, CheckIcon, cn, LockIcon, SearchIcon, TextField } from "@/ui";
+
+/** Below this, a chat adds noise more than voice. */
+const FEW_PAIRS = 20;
+
+function NoAccess({ error }: { error: string }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-panel bg-mango-wash p-6">
+      <h3 className="flex items-center gap-2 text-lg font-bold">
+        <LockIcon className="size-5 text-mango-deep" />
+        Smoothie can't read Messages yet
+      </h3>
+      <p className="max-w-[64ch]">
+        Open System Settings, then Privacy &amp; Security, then Full Disk Access. Turn it on for the
+        app you ran Smoothie from, like Terminal. Then quit that app, open it again, and restart
+        Smoothie.
+      </p>
+      <p className="text-sm text-ink-soft">{error}</p>
+    </div>
+  );
+}
 
 export function ChatsTab() {
+  const pantry = useStore((s) => s.pantry);
   const selected = useStore((s) => s.selectedChats);
   const toggle = useStore((s) => s.toggleChat);
   const [query, setQuery] = useState("");
+
+  if (pantry.status === "ready" && pantry.chatsError) return <NoAccess error={pantry.chatsError} />;
+  const chats = pantry.status === "ready" ? pantry.chats : [];
   const visible = chats.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
@@ -17,10 +40,12 @@ export function ChatsTab() {
           Pick the chats where you're most yourself. Your texts become the answers it learns.
           Everyone else's are only context.
         </p>
-        <p className="flex shrink-0 items-center gap-1.5 rounded-full bg-kiwi-wash px-3 py-1 text-sm font-semibold text-kiwi-deep">
-          <CheckIcon className="size-3.5" />
-          Messages access is on
-        </p>
+        {pantry.status === "ready" && (
+          <p className="flex shrink-0 items-center gap-1.5 rounded-full bg-kiwi-wash px-3 py-1 text-sm font-semibold text-kiwi-deep">
+            <CheckIcon className="size-3.5" />
+            Messages access is on
+          </p>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-panel bg-surface ring-1 ring-line">
@@ -36,7 +61,7 @@ export function ChatsTab() {
         <ul className="max-h-[420px] divide-y divide-line overflow-y-auto">
           {visible.map((chat) => {
             const on = selected.has(chat.id);
-            const tiny = chat.youSent < 50;
+            const tiny = chat.pairs < FEW_PAIRS;
             return (
               <li key={chat.id}>
                 <label
@@ -64,17 +89,34 @@ export function ChatsTab() {
                       {formatCount(chat.youSent)} sent
                     </span>
                     <span className="text-xs text-ink-soft">
-                      {tiny ? "Too few to help" : `${formatCount(chatPairs(chat))} pairs`}
+                      {tiny
+                        ? "Too few to help"
+                        : `${formatCount(chat.pairs)} ${chat.pairs === 1 ? "pair" : "pairs"}`}
                     </span>
                   </span>
                   <span className="hidden w-20 text-right text-sm text-ink-soft md:block">
-                    {chat.lastActive}
+                    {formatLastActive(chat.lastActive)}
                   </span>
                 </label>
               </li>
             );
           })}
-          {visible.length === 0 && (
+          {pantry.status === "loading" && (
+            <li className="px-5 py-10 text-center text-ink-soft" role="status">
+              Reading your chats…
+            </li>
+          )}
+          {pantry.status === "failed" && (
+            <li className="px-5 py-10 text-center text-ink-soft">
+              Couldn't reach the Smoothie engine. {pantry.error}
+            </li>
+          )}
+          {pantry.status === "ready" && chats.length === 0 && (
+            <li className="px-5 py-10 text-center text-ink-soft">
+              No chats with enough of your messages to learn from.
+            </li>
+          )}
+          {chats.length > 0 && visible.length === 0 && (
             <li className="px-5 py-10 text-center text-ink-soft">
               No chats match "{query}". Try a name or part of one.
             </li>

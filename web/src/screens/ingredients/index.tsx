@@ -1,4 +1,5 @@
 import { Tabs } from "radix-ui";
+import { client } from "@/api";
 import type { IngredientKind } from "@/api/types";
 import { formatCount } from "@/lib/format";
 import { Screen } from "@/shell/screen";
@@ -16,6 +17,21 @@ const tabs: { id: IngredientKind; label: string }[] = [
   { id: "posts", label: "Posts" },
   { id: "sites", label: "Sites" },
 ];
+
+const comingSoon: Record<Exclude<IngredientKind, "chats">, string> = {
+  posts:
+    "Newsletters, blogs, and exports of your posts. Smoothie will cut them into passages and write a short brief for each.",
+  sites: "Copy from sites you wrote, like a homepage or an about page.",
+};
+
+function ComingSoon({ kind }: { kind: Exclude<IngredientKind, "chats"> }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-panel border-2 border-dashed border-line-strong px-6 py-10 text-center">
+      <p className="font-semibold">Coming soon</p>
+      <p className="mx-auto max-w-[52ch] text-ink-soft">{comingSoon[kind]}</p>
+    </div>
+  );
+}
 
 export function IngredientsScreen() {
   const tab = useStore((s) => s.ingredientTab);
@@ -69,9 +85,11 @@ export function IngredientsScreen() {
                 style={{ background: ingredientColors[t.id] }}
               />
               {t.label}
-              <span className="text-sm font-medium text-ink-faint tabular-nums">
-                {formatCount(counts[t.id])}
-              </span>
+              {client.ingredients.includes(t.id) && (
+                <span className="text-sm font-medium text-ink-faint tabular-nums">
+                  {formatCount(counts[t.id])}
+                </span>
+              )}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
@@ -80,10 +98,10 @@ export function IngredientsScreen() {
           <ChatsTab />
         </Tabs.Content>
         <Tabs.Content value="posts" className="focus-visible:outline-none">
-          <PostsTab />
+          {client.ingredients.includes("posts") ? <PostsTab /> : <ComingSoon kind="posts" />}
         </Tabs.Content>
         <Tabs.Content value="sites" className="focus-visible:outline-none">
-          <SitesTab />
+          {client.ingredients.includes("sites") ? <SitesTab /> : <ComingSoon kind="sites" />}
         </Tabs.Content>
       </Tabs.Root>
 

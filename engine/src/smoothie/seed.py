@@ -29,6 +29,7 @@ class SeedSet:
     credit: str
     license: str
     homepage: str
+    writers: int
     files: tuple[SeedFile, ...]
 
 
@@ -43,6 +44,7 @@ POSEL_TWEETS = SeedSet(
     credit="Jacob Posel, tweet-human-vs-ai-v5",
     license="MIT",
     homepage="https://huggingface.co/datasets/poseljacob/tweet-human-vs-ai-v5",
+    writers=64,
     files=(
         SeedFile(
             f"{_POSEL_BASE}/writer_train_v5.jsonl",

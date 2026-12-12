@@ -41,7 +41,8 @@ and the user's chats should never pass through a server we run.
 The server reads private messages, so it must not trust "localhost".
 
 - Bind to `127.0.0.1` on a random free port.
-- Make a random token per launch. The CLI opens `http://127.0.0.1:<port>/#token=…`; the UI sends it on every request.
+- Make a random token per launch. The CLI opens `http://127.0.0.1:<port>/#token=…`; the UI keeps it in `sessionStorage`, takes it out of the address bar, and sends it as `Authorization: Bearer` on every request. Blend progress streams over `fetch`, not `EventSource`, so the token stays in a header.
+- Dev (`pnpm dev:live`): the engine runs API-only on port 5318 and writes its token to `dev-token` in its data folder; Vite's proxy adds it.
 - Reject requests whose `Host` header is not `127.0.0.1:<port>` (blocks DNS rebinding).
 - No CORS. The UI is same-origin.
 
@@ -49,32 +50,37 @@ The server reads private messages, so it must not trust "localhost".
 
 ```text
 smoothie/
-├─ docs/architecture.md
+├─ docs/                       architecture, experiments
+├─ scripts/dev-live.mjs        engine + Vite together
 ├─ web/                        UI (built into engine/src/smoothie/static)
 │  └─ src/
 │     ├─ ui/                   design system: tokens, Button, Field, Switch, …
 │     ├─ glass/                the smoothie glass that fills across the flow
 │     ├─ screens/              ingredients, blender, blend, pour
-│     ├─ api/                  SmoothieClient interface + mock client
-│     ├─ mock/                 fake chats, posts, sites, pairs, replies
-│     └─ state/                flow store
-└─ engine/                     (next) Python package `smoothie`
-   └─ src/smoothie/
-      ├─ cli.py                `smoothie` command: start server, open browser
-      ├─ server/               FastAPI app, auth token, SSE
-      ├─ ingest/
-      │  ├─ imessage.py        chat.db reader, attributedBody decoder
-      │  ├─ posts.py           files, RSS, newsletter exports
-      │  └─ sites.py           URL fetch, robots.txt, readability extract
-      ├─ pairs/                chat → (context, reply); long-form → (brief, text)
-      ├─ blenders/
-      │  ├─ base.py            Blender protocol: estimate, train, sample
-      │  └─ tinker.py          Inkling-2-Mini via Tinker
-      ├─ seed/                 base human-writing sets (Posel's tweets first)
-      ├─ experiments/          data-mix runs and their evaluations
-      ├─ compare/              baseline prompts, few-shot picker, provider calls
-      └─ store/                SQLite schema and access
+│     ├─ api/                  SmoothieClient: http-client (engine), mock-client
+│     ├─ mock/                 invented chats, posts, sites, pairs, replies
+│     └─ state/                flow store, blend runner
+└─ engine/                     Python package `smoothie`
+   ├─ src/smoothie/
+   │  ├─ cli.py                `smoothie`: start server, open browser (`--dev`, `--no-open`)
+   │  ├─ paths.py              data folder, Messages path (env overrides for demos)
+   │  ├─ keys.py               API keys in the macOS Keychain
+   │  ├─ ingest/
+   │  │  ├─ imessage.py        read-only chat.db reader
+   │  │  └─ typedstream.py     attributedBody text decoder
+   │  ├─ scrub.py              emails, phone numbers, links → placeholders
+   │  ├─ pairs.py              chats → (thread, your reply); hold-out split
+   │  ├─ seed.py               base sets, pinned by revision and SHA-256
+   │  ├─ recipe.py             gather pairs from the user's picks
+   │  ├─ prompts.py            system prompts per mode (chat, spark)
+   │  ├─ blenders/tinker.py    LoRA SFT and sampling on Inkling-2-Mini
+   │  ├─ store.py              SQLite: blends, model paths; local copy of each run's pairs
+   │  └─ server/               FastAPI app (token, Host check), blend runner, SSE
+   └─ tests/                   invented chat.db, fake Tinker service
 ```
+
+Not built yet: posts and site ingest, long-form briefs, comparison models
+(Claude, GPT), "Extra smooth" (stages 2–3), experiments.
 
 ## Data flow
 
@@ -131,7 +137,9 @@ The Pour screen doubles as an evaluation and a data source.
   and measure real step times before showing an ETA.
 - Pin the comparison models against current per-token prices. The mock labels
   them "Claude Haiku" and "GPT mini".
-- `attributedBody` decoding for messages from macOS Ventura and later.
+- Real step times. The UI guesses 8 s a step until a run reports real ones.
+- Live Pour compares the Smoothie with the same model before blending.
+  Claude and GPT columns need their own keys and calls.
 - URL fetching policy: obey `robots.txt`, fetch only the pages the user lists,
   rate limit, keep the copy local and use it only for the user's own model.
 - Check that `smoothie` is free on PyPI.

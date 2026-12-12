@@ -101,7 +101,9 @@ async def test_blend_needs_a_key(setup):
 async def test_blend_streams_events_then_replies(setup, tmp_path: Path):
     app, svc, _ = setup
     async with client(app) as c:
-        assert (await c.put("/api/keys/tinker", json={"key": "tk-test-123456"})).status_code == 204
+        bad = await c.put("/api/keys/tinker", json={"key": "sk-not-tinker-123"})
+        assert bad.status_code == 422
+        assert (await c.put("/api/keys/tinker", json={"key": "tml-test-123456"})).status_code == 204
         assert (
             await c.post("/api/reply", json={"model": "smoothie", "mode": "chat", "prompt": "hi"})
         ).status_code == 409
@@ -132,7 +134,7 @@ async def test_blend_streams_events_then_replies(setup, tmp_path: Path):
 
 async def test_failed_blend_reports_error(setup, tmp_path: Path):
     app, svc, vault = setup
-    vault["tinker"] = "tk-test-123456"
+    vault["tinker"] = "tml-test-123456"
 
     def boom(*_a, **_k):
         raise RuntimeError("Tinker said no")

@@ -28,6 +28,7 @@ def main() -> None:
         action="store_true",
         help=f"API only, on port {DEV_PORT}, for the Vite dev server (pnpm dev).",
     )
+    ap.add_argument("--no-open", action="store_true", help="Don't open a browser.")
     args = ap.parse_args()
 
     home = paths.home()
@@ -43,7 +44,8 @@ def main() -> None:
         print(f"Smoothie engine on http://127.0.0.1:{port} (dev)")
     else:
         url = f"http://127.0.0.1:{port}/#token={token}"
-        print(f"Smoothie is running at {url}\nPress Ctrl+C to quit.")
-        webbrowser.open(url)
+        print(f"Smoothie is running at {url}\nPress Ctrl+C to quit.", flush=True)
+        if not args.no_open:
+            webbrowser.open(url)
 
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
