@@ -22,3 +22,10 @@ pnpm check
 ```
 
 Runs Biome, TypeScript and Vitest.
+
+## Credits
+
+Smoothie's training method follows the one Jacob Posel published with his Inkling-2-Mini
+tweet writer: [model and methodology](https://huggingface.co/poseljacob/Inkling-2-Mini-tweet-v5),
+[dataset](https://huggingface.co/datasets/poseljacob/tweet-human-vs-ai-v5).
+Both are MIT licensed. See [docs/architecture.md](docs/architecture.md#credits).

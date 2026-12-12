@@ -76,6 +76,12 @@ smoothie/
      from the user merge into one target.
    - Long form: an LLM writes a sparse 8–18 word brief per piece (Jacob Posel's
      "spark" method). Pairs are (brief → text).
+   - Each prompt carries a mode tag (chat reply or brief), so one model learns
+     both registers without mixing them.
+   - Drop pairs that teach nothing: one-word replies, reactions, bare links,
+     attachments. Dedupe.
+   - Before any upload, replace phone numbers, emails, addresses and other
+     people's names with placeholders.
    - About 5% of pairs are held out. They feed the Pour screen's starter
      prompts and the "what you actually said" column.
 2. **Blender.** A `Blender` gives an estimate (steps, time, cost) before the run.
@@ -91,13 +97,47 @@ smoothie/
 Stage 1 SFT only (LoRA rank 32, 3 epochs). Rejection sampling and the
 re-train (Posel's stages 2–3) come later as an "Extra smooth" option.
 
+## Feedback loop
+
+The Pour screen doubles as an evaluation and a data source.
+
+- **Real or Smoothie.** Show a held-out real answer next to the Smoothie's
+  answer to the same prompt. The user picks the real one. The fool rate is our
+  headline metric, judged by the one person who knows the voice best.
+- **Which model is which.** Blind mode across the Smoothie and baselines (built
+  in the mock).
+- **Pick the best draft.** Show several Smoothie drafts. The user's picks become
+  the winners for "Extra smooth" (Posel's stages 2–3), in place of or next to
+  the detector ensemble.
+
 ## Open items
 
-- Read Tinker's data-use terms, then write the Ingredients and Blender
-  disclaimers. The mock uses neutral copy that links to the terms.
+- Tinker data use (read Dec 2026): the terms say they do not train on customer
+  content, but they allow human review, set no retention period, and offer no
+  zero-retention option. Free-tier terms are not published. Update the
+  Ingredients and Blender disclaimers to match.
+- Tinker cost: Inkling-2-Mini training is about $0.75 per million tokens (an
+  inference from Thinking Machines' charts, not a listed rate). A 3,000-pair,
+  3-epoch run is about 2M tokens, so about $1.50. Confirm on the pricing page
+  and measure real step times before showing an ETA.
 - Pin the comparison models against current per-token prices. The mock labels
   them "Claude Haiku" and "GPT mini".
 - `attributedBody` decoding for messages from macOS Ventura and later.
 - URL fetching policy: obey `robots.txt`, fetch only the pages the user lists,
   rate limit, keep the copy local and use it only for the user's own model.
 - Check that `smoothie` is free on PyPI.
+
+## Credits
+
+Smoothie's training method follows Jacob Posel's Inkling-2-Mini tweet writer:
+sparse briefs ("sparks"), LoRA SFT on Tinker, then rejection sampling with a
+voice gate, a detector ensemble and a logic gate.
+
+- Model, methodology and scripts:
+  [poseljacob/Inkling-2-Mini-tweet-v5](https://huggingface.co/poseljacob/Inkling-2-Mini-tweet-v5)
+  ([METHODOLOGY.md](https://huggingface.co/poseljacob/Inkling-2-Mini-tweet-v5/blob/main/METHODOLOGY.md)), MIT.
+- Dataset:
+  [poseljacob/tweet-human-vs-ai-v5](https://huggingface.co/datasets/poseljacob/tweet-human-vs-ai-v5), MIT.
+
+When we port any of his code (for example the voice gate or training scripts),
+keep his copyright notice and the MIT text in `THIRD_PARTY_NOTICES.md`.
