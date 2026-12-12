@@ -19,6 +19,13 @@ def get(provider: str) -> str | None:
         return None
 
 
+def source(provider: str) -> str | None:
+    """Where the key comes from: "env" (shell or .env), "keychain", or None."""
+    if os.environ.get(f"{provider.upper()}_API_KEY"):
+        return "env"
+    return "keychain" if get(provider) else None
+
+
 def put(provider: str, value: str) -> None:
     keyring.set_password(_SERVICE, provider, value)
 

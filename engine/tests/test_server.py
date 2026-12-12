@@ -32,6 +32,7 @@ def setup(tmp_path: Path):
         pantry=Pantry(make_db(tmp_path / "chat.db"), load_seed=lambda: BASE),
         make_blender=lambda: blender(svc),
         get_key=vault.get,
+        key_source=lambda k: "keychain" if k in vault else None,
         put_key=vault.__setitem__,
         delete_key=lambda k: vault.pop(k, None),
     )
@@ -65,6 +66,7 @@ async def test_status_chats_and_pairs(setup):
             "messagesOk": True,
             "messagesError": None,
             "tinkerKey": False,
+            "tinkerKeyFrom": None,
             "blendReady": False,
             "running": False,
         }

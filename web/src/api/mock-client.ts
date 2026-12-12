@@ -110,6 +110,7 @@ export const mockClient: SmoothieClient = {
       messagesOk: true,
       messagesError: null,
       tinkerKey: false,
+      tinkerKeyFrom: null,
       blendReady: false,
       running: false,
     };

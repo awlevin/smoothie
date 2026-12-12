@@ -33,6 +33,8 @@ export interface EngineStatus {
   messagesOk: boolean;
   messagesError: string | null;
   tinkerKey: boolean;
+  /** "env" means the shell or engine/.env. */
+  tinkerKeyFrom: "env" | "keychain" | null;
   blendReady: boolean;
   running: boolean;
 }

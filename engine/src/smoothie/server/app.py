@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -34,6 +34,7 @@ class Status(Model):
     messages_ok: bool
     messages_error: str | None
     tinker_key: bool
+    tinker_key_from: Literal["env", "keychain"] | None
     blend_ready: bool
     running: bool
 
@@ -147,6 +148,7 @@ class Deps:
         default=lambda: TinkerBlender(api_key=keys.get("tinker"))
     )
     get_key: Callable[[str], str | None] = keys.get
+    key_source: Callable[[str], str | None] = keys.source
     put_key: Callable[[str, str], None] = keys.put
     delete_key: Callable[[str], object] = keys.delete
 
@@ -179,6 +181,7 @@ def create_app(token: str, port: int, deps: Deps, static_dir: Path | None = None
             messages_ok=error is None,
             messages_error=error,
             tinker_key=bool(deps.get_key("tinker")),
+            tinker_key_from=cast(Any, deps.key_source("tinker")),
             blend_ready=deps.store.latest_ready() is not None,
             running=runner.running,
         )

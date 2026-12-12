@@ -4,10 +4,11 @@ import argparse
 import secrets
 import socket
 import webbrowser
+from pathlib import Path
 
 import uvicorn
 
-from smoothie import paths
+from smoothie import dotenv, paths
 from smoothie.recipe import Pantry
 from smoothie.server.app import Deps, create_app
 from smoothie.store import Store
@@ -30,6 +31,8 @@ def main() -> None:
     )
     ap.add_argument("--no-open", action="store_true", help="Don't open a browser.")
     args = ap.parse_args()
+    # .env files from here up to the repo root, e.g. engine/.env or the root .env.
+    dotenv.load_nearest(Path.cwd())
 
     home = paths.home()
     token = secrets.token_urlsafe(24)

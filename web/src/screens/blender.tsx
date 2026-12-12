@@ -19,6 +19,7 @@ export function BlenderScreen() {
   const setTinkerKey = useStore((s) => s.setTinkerKey);
   const pantry = useStore((s) => s.pantry);
   const keySaved = pantry.status === "ready" && pantry.engine.tinkerKey;
+  const keyFromEnv = pantry.status === "ready" && pantry.engine.tinkerKeyFrom === "env";
   const [saving, setSaving] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
   const counts = useIngredientCounts();
@@ -107,9 +108,11 @@ export function BlenderScreen() {
                 </span>
               ) : (
                 <>
-                  {keySaved
-                    ? "Your key is in your Mac's Keychain."
-                    : "Saved in your Mac's Keychain."}{" "}
+                  {keyFromEnv
+                    ? "Using the key from your .env file or shell."
+                    : keySaved
+                      ? "Your key is in your Mac's Keychain."
+                      : "Saved in your Mac's Keychain."}{" "}
                   <a
                     href="https://thinkingmachines.ai/tinker/"
                     target="_blank"
