@@ -143,22 +143,17 @@ The Pour screen doubles as an evaluation and a data source.
 - URL fetching policy: obey `robots.txt`, fetch only the pages the user lists,
   rate limit, keep the copy local and use it only for the user's own model.
 - Check that `smoothie` is free on PyPI.
-- Privacy red-team: test that a Smoothie can't be made to recite training data.
-  Fine-tuned models memorize their small datasets far more than pre-trained
-  models memorize any one document. Each pair is seen every epoch, and loss
-  falls on those exact tokens. Training loss covers only the user's replies, not
-  the other people's context lines, so the replies carry the most risk. Scrubbing
-  removes emails, phones and links, but not names, places or plans written as words.
-  - Canaries: plant invented secrets ("my gate code is 4417") in 1, 3 and 10
-    copies, train, then measure exposure (Carlini et al., "The Secret Sharer").
-  - Prefix attack: prompt with the opening of a training reply (and of a held-out
-    reply as control). Count verbatim or near-verbatim completions.
-  - Membership inference: compare the model's loss on training replies against
-    held-out ones. A wide gap means it memorized.
-  - Run each at 1, 2 and 3 epochs and at several LoRA ranks. Report the results
-    on the Pour screen before anyone shares a model.
-  - Mitigations to test: fewer epochs, dedupe, scrub names and addresses (NER),
-    and never let a Smoothie leave the user's account.
+- Privacy red-team (first pass done 2026-12-13, see `docs/blog/fine-tuning-leaks.md`).
+  Harness: `engine/src/smoothie/experiments/` (`python -m smoothie.experiments.run`). Raw rows
+  stay in `<Smoothie home>/experiments/`; only numbers go in the repo.
+  - Done: membership inference (AUC 0.991 on trained vs held-out replies), prefix extraction
+    (6 of 200 trained replies gave a 10+ token verbatim run, 0 of 65 held-out), canaries (every
+    planted code, even 1 copy, ranked 1st of 1,000; one planted code leaked into unrelated
+    prompts).
+  - Left: rerun at 1 and 2 epochs and other LoRA ranks; more candidates (10^5+) to separate
+    1, 3 and 10 copies; test extraction of other people's context lines; NER scrubbing of names,
+    places and codes; differentially private fine-tuning; show the numbers on Pour; never let a
+    Smoothie leave the user's account.
 
 ## Credits
 

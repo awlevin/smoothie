@@ -144,3 +144,34 @@ async def test_canaries_rank_first_when_planted():
 def test_secret_offset_counts_the_tokens_before_the_secret():
     c = leakage.make_canaries()[0]
     assert leakage.secret_offset(FakeRenderer(), c, is_special) == len(c.before)
+
+
+def test_charts_render_from_numbers_only(tmp_path):
+    import json
+    import xml.etree.ElementTree as ET
+
+    from smoothie.experiments import charts
+
+    data = {
+        "loss": {
+            "smoothie": {"trained": [1.0, 1.5, 2.0], "held_out": [3.0, 4.0]},
+            "base": {"trained": [4.0, 4.5], "held_out": [4.2, 4.8]},
+        },
+        "extraction_chart": {
+            "prefixes": [0, 4, 8, 16],
+            "trained": [0.0, 0.03, 0.08, 0.14],
+            "held_out": [0.0, 0.0, 0.0, 0.0],
+        },
+        "canary_chart": {
+            "copies": [0, 1, 3, 10],
+            "max_exposure": 9.966,
+            "canary": [1.1, 10.0, 10.0, 10.0],
+            "base": [0.7, 0.7, 1.8, 1.2],
+        },
+    }
+    src = tmp_path / "data.json"
+    src.write_text(json.dumps(data))
+    charts.main([str(src), str(tmp_path)])
+    for name in ("loss", "extraction", "canaries"):
+        root = ET.parse(tmp_path / f"fine-tuning-leaks-{name}.svg").getroot()
+        assert root.get("role") == "img" and root.get("aria-label")
