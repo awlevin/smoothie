@@ -125,11 +125,19 @@ def _mean_nll(output: Any, batch: Sequence[Any]) -> float | None:
     return None if math.isnan(value) else value
 
 
-def _text(renderer: Renderer, tokens: Any) -> str:
+def _text(renderer: Renderer, tokens: Any) -> str | None:
+    """The reply without any thinking, or None if the model stopped mid-message."""
     from tinker_cookbook import renderers
 
-    parsed, _ = renderer.parse_response(tokens)
-    return renderers.get_text_content(parsed).strip()
+    parsed, complete = renderer.parse_response(tokens)
+    return renderers.get_text_content(parsed).strip() if complete else None
+
+
+_RETRY_ROOM = 4
+
+
+class IncompleteReply(Exception):
+    """Every sample stopped mid-message."""
 
 
 class TinkerBlender:
@@ -147,7 +155,7 @@ class TinkerBlender:
         renderer_factory: Callable[[str], Renderer] = _cookbook_renderer,
         datum_builder: Callable[[Renderer, Mode, str, str], Any] = _datum,
         nll: Callable[[Any, Sequence[Any]], float | None] = _mean_nll,
-        text: Callable[[Renderer, Any], str] = _text,
+        text: Callable[[Renderer, Any], str | None] = _text,
     ) -> None:
         self.base_model = base_model
         self.rank = rank
@@ -286,13 +294,30 @@ class TinkerBlender:
             sampler = await svc.create_sampling_client(model_path=model_path)
         else:
             sampler = await svc.create_sampling_client(base_model=self.base_model)
-        resp = await sampler.sample(
-            prompt=renderer.build_generation_prompt(chat_messages(mode, prompt), effort=0.0),
-            num_samples=n,
-            sampling_params=types.SamplingParams(
-                max_tokens=max_tokens,
-                temperature=temperature,
-                stop=renderer.get_stop_sequences(),
-            ),
-        )
-        return [self._text(renderer, s.tokens) for s in resp.sequences]
+        gen_prompt = renderer.build_generation_prompt(chat_messages(mode, prompt), effort=0.0)
+
+        async def draw(count: int, limit: int) -> list[str | None]:
+            resp = await sampler.sample(
+                prompt=gen_prompt,
+                num_samples=count,
+                sampling_params=types.SamplingParams(
+                    max_tokens=limit, temperature=temperature, stop=renderer.get_stop_sequences()
+                ),
+            )
+            return [self._text(renderer, s.tokens) for s in resp.sequences]
+
+        # The base model sometimes thinks first, even at effort 0, and can run out of
+        # room before it replies. Give those samples one retry with more room.
+        texts = await draw(n, max_tokens)
+        missing = [i for i, t in enumerate(texts) if t is None]
+        if missing:
+            for i, t in zip(
+                missing, await draw(len(missing), max_tokens * _RETRY_ROOM), strict=True
+            ):
+                texts[i] = t
+        done = [t for t in texts if t is not None]
+        if not done:
+            raise IncompleteReply(
+                "The model ran out of room before it finished a reply. Try again."
+            )
+        return done

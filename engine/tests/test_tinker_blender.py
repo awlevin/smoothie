@@ -35,9 +35,11 @@ class FakeTraining:
 class FakeSampler:
     def __init__(self) -> None:
         self.prompts: list[Any] = []
+        self.limits: list[int] = []
 
     async def sample(self, prompt: Any, num_samples: int, sampling_params: Any):
         self.prompts.append(prompt)
+        self.limits.append(sampling_params.max_tokens)
         return SimpleNamespace(sequences=[SimpleNamespace(tokens=[i]) for i in range(num_samples)])
 
 
@@ -71,12 +73,12 @@ class FakeRenderer:
 
 
 def blender(svc: FakeService, **kw: Any) -> TinkerBlender:
+    kw.setdefault("text", lambda _r, tokens: f"draft {tokens[0]}")
     return TinkerBlender(
         service_factory=lambda: svc,
         renderer_factory=lambda _: FakeRenderer(),
         datum_builder=lambda _r, mode, prompt, target: (mode, prompt, target),
         nll=lambda out, _b: out.nll,
-        text=lambda _r, tokens: f"draft {tokens[0]}",
         **kw,
     )
 
@@ -144,6 +146,24 @@ async def test_sample_uses_trained_or_base_model():
     await b.sample(None, "spark", "Spark: hi")
     assert svc.sampler_args == {"base_model": "thinkingmachines/Inkling-2-Mini"}
     assert svc.sampler.prompts[0][0]["role"] == "system"
+
+
+async def test_sample_retries_replies_cut_off_mid_thought():
+    svc = FakeService()
+    calls = iter([None, "draft b", "draft c"])  # first sample stopped mid-thought
+    b = blender(svc, text=lambda _r, _t: next(calls))
+    assert await b.sample(None, "chat", "Person 1: hi", n=2) == ["draft c", "draft b"]
+    assert svc.sampler.limits == [400, 1600]
+
+
+async def test_sample_never_returns_raw_tokens():
+    import pytest
+
+    from smoothie.blenders.tinker import IncompleteReply
+
+    b = blender(FakeService(), text=lambda _r, _t: None)
+    with pytest.raises(IncompleteReply):
+        await b.sample(None, "chat", "Person 1: hi")
 
 
 def test_explain_auth_error():
